@@ -1,0 +1,18 @@
+import AuthForm from "../../components/AuthForm";
+import { supabase } from "../../lib/supabase";
+
+export default function Login() {
+  return (
+    <AuthForm
+      title="Welcome back"
+      buttonLabel="Log in"
+      footerText="New here?"
+      footerLinkLabel="Create an account"
+      footerHref="/register"
+      onSubmit={async (email, password) => {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        return error ? error.message : null;
+      }}
+    />
+  );
+}
