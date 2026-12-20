@@ -2,23 +2,23 @@ import { useMemo } from "react";
 import { useColorScheme } from "react-native";
 
 const dark = {
-  background: "#0f0f14",
-  card: "#1a1a22",
-  border: "#2a2a35",
-  primary: "#ff6b35",
-  text: "#ffffff",
-  muted: "#aaaaaa",
-  error: "#ff5c5c",
+  background: "#17191F",
+  card: "#2C3039",
+  border: "#3A3F49",
+  primary: "#C6F464",
+  text: "#F5F5F5",
+  muted: "#A0A5B1",
+  error: "#FF6B6B",
 };
 
 const light: Colors = {
-  background: "#f4f4f7",
-  card: "#ffffff",
-  border: "#dcdce4",
-  primary: "#ff6b35",
-  text: "#14141a",
-  muted: "#6b6b78",
-  error: "#d93025",
+  background: "#F5F6F2",
+  card: "#FFFFFF",
+  border: "#E1E5DA",
+  primary: "#6F9825",
+  text: "#20241B",
+  muted: "#73796D",
+  error: "#D93025",
 };
 
 export type Colors = { [K in keyof typeof dark]: string };
