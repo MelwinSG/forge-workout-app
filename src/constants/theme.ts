@@ -2,30 +2,40 @@ import { useMemo } from "react";
 import { useColorScheme } from "react-native";
 
 const dark = {
-  background: "#0f0f14",
-  card: "#1a1a22",
-  border: "#2a2a35",
-  primary: "#ff6b35",
-  text: "#ffffff",
-  muted: "#aaaaaa",
-  error: "#ff5c5c",
+  background: "#101814",
+  card: "#18231D",
+  border: "#2A3A30",
+  primary: "#8FCBB0",
+  text: "#F3F7F3",
+  muted: "#A5B4AA",
+  error: "#FF7777",
+  soft: "#23372C",
+  onPrimary: "#102017",
+  onPrimarySoft: "rgba(255,255,255,0.18)",
+  onPrimaryMuted: "#D2E7DA",
+  onPrimaryBorder: "rgba(255,255,255,0.2)",
 };
 
 const light: Colors = {
-  background: "#f4f4f7",
-  card: "#ffffff",
-  border: "#dcdce4",
-  primary: "#ff6b35",
-  text: "#14141a",
-  muted: "#6b6b78",
-  error: "#d93025",
+  background: "#F8F5ED",
+  card: "#FFFFFF",
+  border: "#E4E6DC",
+  primary: "#244C3A",
+  text: "#18221B",
+  muted: "#6E796F",
+  error: "#C73535",
+  soft: "#DCEDE3",
+  onPrimary: "#FFFFFF",
+  onPrimarySoft: "rgba(255,255,255,0.18)",
+  onPrimaryMuted: "#E0EEE5",
+  onPrimaryBorder: "rgba(255,255,255,0.24)",
 };
 
 export type Colors = { [K in keyof typeof dark]: string };
 
 export function useTheme() {
   const scheme = useColorScheme();
-  const isDark = scheme !== "light"; // dark is the default if the OS doesn't report one
+  const isDark = scheme !== "light";
   return { colors: isDark ? (dark as Colors) : light, isDark };
 }
 
