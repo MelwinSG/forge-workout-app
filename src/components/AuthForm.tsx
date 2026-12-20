@@ -27,6 +27,7 @@ type Props = {
   footerLinkLabel: string;
   footerHref: Href;
   showForgotPassword?: boolean;
+  onResendVerification?: (email: string) => Promise<SubmitResult>;
 };
 
 export default function AuthForm({
@@ -37,6 +38,7 @@ export default function AuthForm({
   footerLinkLabel,
   footerHref,
   showForgotPassword = false,
+  onResendVerification,
 }: Props) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -78,15 +80,44 @@ export default function AuthForm({
     try {
       const result = await onSubmit(cleanEmail, password);
 
-      if (result?.error) {
-        setError(result.error);
-      }
-
-      if (result?.success) {
-        setSuccess(result.success);
-      }
+      if (result?.error) setError(result.error);
+      if (result?.success) setSuccess(result.success);
     } catch {
       setError("Something went wrong. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleResendVerification() {
+    if (!onResendVerification || busy) return;
+
+    setError(null);
+    setSuccess(null);
+
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanEmail) {
+      setError("Please enter your email address first.");
+      return;
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailRegex.test(cleanEmail)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      const result = await onResendVerification(cleanEmail);
+
+      if (result?.error) setError(result.error);
+      if (result?.success) setSuccess(result.success);
+    } catch {
+      setError("Unable to resend email. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -143,11 +174,11 @@ export default function AuthForm({
           </Pressable>
         </View>
 
-                {showForgotPassword && (
+        {showForgotPassword && (
           <View style={{ alignItems: "flex-end", marginBottom: 12 }}>
             <Link
               href="/forgot-password"
-              style={{ color: "#208AEF", fontWeight: "600" }}
+              style={{ color: colors.primary, fontWeight: "600" }}
             >
               Forgot Password?
             </Link>
@@ -169,6 +200,18 @@ export default function AuthForm({
             <Text style={styles.buttonText}>{buttonLabel}</Text>
           )}
         </Pressable>
+
+        {onResendVerification && (
+          <Pressable
+            onPress={handleResendVerification}
+            disabled={busy}
+            style={{ marginTop: 16, alignItems: "center" }}
+          >
+            <Text style={{ color: colors.primary, fontWeight: "600" }}>
+              Didn't receive the confirmation email? Resend
+            </Text>
+          </Pressable>
+        )}
 
         <View style={styles.footer}>
           <Text style={{ color: colors.muted }}>{footerText} </Text>
@@ -192,14 +235,12 @@ const makeStyles = (colors: Colors) =>
       justifyContent: "center",
       padding: 24,
     },
-
     logo: {
       color: colors.primary,
       fontSize: 44,
       fontWeight: "bold",
       textAlign: "center",
     },
-
     title: {
       color: colors.text,
       fontSize: 22,
@@ -207,7 +248,6 @@ const makeStyles = (colors: Colors) =>
       marginBottom: 28,
       marginTop: 4,
     },
-
     input: {
       backgroundColor: colors.card,
       borderColor: colors.border,
@@ -218,7 +258,6 @@ const makeStyles = (colors: Colors) =>
       marginBottom: 12,
       fontSize: 16,
     },
-
     passwordContainer: {
       flexDirection: "row",
       alignItems: "center",
@@ -228,28 +267,23 @@ const makeStyles = (colors: Colors) =>
       borderRadius: 10,
       marginBottom: 12,
     },
-
     passwordInput: {
       flex: 1,
       color: colors.text,
       padding: 14,
       fontSize: 16,
     },
-
     toggleButton: {
       paddingHorizontal: 14,
     },
-
     error: {
       color: colors.error,
       marginBottom: 12,
     },
-
     success: {
       color: "#16A34A",
       marginBottom: 12,
     },
-
     button: {
       backgroundColor: colors.primary,
       borderRadius: 10,
@@ -257,13 +291,11 @@ const makeStyles = (colors: Colors) =>
       alignItems: "center",
       marginTop: 4,
     },
-
     buttonText: {
       color: "#fff",
       fontSize: 16,
       fontWeight: "bold",
     },
-
     footer: {
       flexDirection: "row",
       justifyContent: "center",
