@@ -89,7 +89,7 @@ export default function Home() {
       return () => {
         mounted = false;
       };
-    }, [session?.user.id, weekStartIso])
+    }, [session, weekStartIso])
   );
 
   const dailyCounts = useMemo(() => {
