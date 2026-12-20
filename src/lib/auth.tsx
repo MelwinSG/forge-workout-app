@@ -126,7 +126,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [userId]);
 
   useEffect(() => {
-    loadProfile();
+    // Schedule profile loading after the effect has completed.
+    const timeout = setTimeout(() => {
+      void loadProfile();
+    }, 0);
+
+    return () => clearTimeout(timeout);
   }, [loadProfile]);
 
   // Check whether onboarding is complete
