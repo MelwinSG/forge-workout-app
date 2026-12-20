@@ -19,6 +19,35 @@ type SubmitResult = {
   success?: string;
 } | null;
 
+function getFriendlyAuthError(message: string): string {
+  const error = message.toLowerCase();
+
+  if (error.includes("invalid login credentials")) {
+    return "Incorrect email or password.";
+  }
+
+  if (error.includes("email not confirmed")) {
+    return "Please verify your email before logging in.";
+  }
+
+  if (error.includes("email rate limit exceeded")) {
+    return "Too many requests. Please wait a while and try again.";
+  }
+
+  if (error.includes("user already registered")) {
+    return "This email is already registered. Please log in.";
+  }
+
+  if (
+    error.includes("network request failed") ||
+    error.includes("failed to fetch")
+  ) {
+    return "Connection problem. Please check your internet and try again.";
+  }
+
+  return "Something went wrong. Please try again.";
+}
+
 type Props = {
   title: string;
   buttonLabel: string;
@@ -80,7 +109,9 @@ export default function AuthForm({
     try {
       const result = await onSubmit(cleanEmail, password);
 
-      if (result?.error) setError(result.error);
+      if (result?.error) {
+  setError(getFriendlyAuthError(result.error));
+}
       if (result?.success) setSuccess(result.success);
     } catch {
       setError("Something went wrong. Please try again.");
@@ -114,7 +145,9 @@ export default function AuthForm({
     try {
       const result = await onResendVerification(cleanEmail);
 
-      if (result?.error) setError(result.error);
+      if (result?.error) {
+  setError(getFriendlyAuthError(result.error));
+}
       if (result?.success) setSuccess(result.success);
     } catch {
       setError("Unable to resend email. Please try again.");
