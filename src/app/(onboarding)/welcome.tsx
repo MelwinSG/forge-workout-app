@@ -30,22 +30,28 @@ export default function Welcome() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function save() {
-    setError(null);
-    const ageN = parseInt(age, 10);
-    const h = parseFloat(height.replace(",", "."));
-    const w = parseFloat(weight.replace(",", "."));
+async function save() {
+  setError(null);
 
-    if (!name.trim()) return setError("Please enter your name.");
-    if (!ageN || ageN < 10 || ageN > 100) return setError("Enter an age between 10 and 100.");
-    if (!h || h < 100 || h > 250) return setError("Enter your height in cm (100 to 250).");
-    if (!w || w < 25 || w > 300) return setError("Enter your weight in kg (25 to 300).");
-    if (!level) return setError("Please pick your experience level.");
-    if (goals.length === 0) return setError("Pick at least one goal.");
-    if (places.length === 0) return setError("Pick at least one place to train.");
-    if (!session) return;
+  const ageN = parseInt(age, 10);
+  const h = parseFloat(height.replace(",", "."));
+  const w = parseFloat(weight.replace(",", "."));
 
-    setBusy(true);
+  if (!name.trim()) return setError("Please enter your name.");
+  if (!ageN || ageN < 10 || ageN > 100)
+    return setError("Enter an age between 10 and 100.");
+  if (!h || h < 100 || h > 250)
+    return setError("Enter your height in cm (100 to 250).");
+  if (!w || w < 25 || w > 300)
+    return setError("Enter your weight in kg (25 to 300).");
+  if (!level) return setError("Please pick your experience level.");
+  if (goals.length === 0) return setError("Pick at least one goal.");
+  if (places.length === 0) return setError("Pick at least one place to train.");
+  if (!session) return;
+
+  setBusy(true);
+
+  try {
     const { error: saveError } = await supabase
       .from("profiles")
       .update({
@@ -61,11 +67,20 @@ export default function Welcome() {
 
     if (saveError) {
       setError(saveError.message);
-      setBusy(false);
       return;
     }
-    await refreshProfile(); // the app switches to the main screens automatically
+
+    await refreshProfile();
+  } catch (saveException) {
+    setError(
+      saveException instanceof Error
+        ? saveException.message
+        : "Something went wrong. Please try again."
+    );
+  } finally {
+    setBusy(false);
   }
+}
 
   return (
     <KeyboardAvoidingView

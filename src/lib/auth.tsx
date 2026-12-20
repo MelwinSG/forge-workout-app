@@ -128,10 +128,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Check whether onboarding is complete
   const profileComplete = Boolean(
-    profile?.experience_level &&
-    profile?.goals?.length &&
-    profile?.training_locations?.length
-  );
+  profile?.display_name?.trim() &&
+  profile?.age &&
+  profile?.height_cm &&
+  profile?.weight_kg &&
+  profile?.experience_level &&
+  profile?.goals?.length &&
+  profile?.training_locations?.length
+);
 
   const loading = sessionLoading || (!!userId && profileLoading);
 
