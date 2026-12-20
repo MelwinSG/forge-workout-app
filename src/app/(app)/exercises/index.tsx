@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { colors } from "../../../constants/theme";
+import { Colors, useTheme, useThemedStyles } from "../../../constants/theme";
 import { label, MUSCLES } from "../../../constants/muscles";
 import { supabase } from "../../../lib/supabase";
 import { Exercise, MuscleGroup } from "../../../types";
@@ -18,6 +18,7 @@ import { Exercise, MuscleGroup } from "../../../types";
 type LocationFilter = "all" | "gym" | "home";
 
 function Chip({ text, active, onPress }: { text: string; active: boolean; onPress: () => void }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <Pressable onPress={onPress} style={[styles.chip, active && styles.chipActive]}>
       <Text style={[styles.chipText, active && { color: "#fff" }]}>{text}</Text>
@@ -26,6 +27,8 @@ function Chip({ text, active, onPress }: { text: string; active: boolean; onPres
 }
 
 export default function ExerciseList() {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -115,41 +118,42 @@ export default function ExerciseList() {
   );
 }
 
-const styles = StyleSheet.create({
-  center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24 },
-  search: {
-    backgroundColor: colors.card,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 10,
-    color: colors.text,
-    padding: 12,
-    marginHorizontal: 16,
-    marginTop: 8,
-    marginBottom: 10,
-    fontSize: 16,
-  },
-  chipRow: { flexGrow: 0, paddingHorizontal: 12, marginBottom: 8 },
-  chip: {
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 20,
-    paddingVertical: 7,
-    paddingHorizontal: 14,
-    marginHorizontal: 4,
-    backgroundColor: colors.card,
-  },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { color: colors.muted, fontWeight: "600" },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 10,
-    borderColor: colors.border,
-    borderWidth: 1,
-  },
-  cardTitle: { color: colors.text, fontSize: 17, fontWeight: "bold" },
-  cardSub: { color: colors.muted, marginTop: 4 },
-  empty: { color: colors.muted, textAlign: "center", marginTop: 40 },
-});
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24 },
+    search: {
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 10,
+      color: colors.text,
+      padding: 12,
+      marginHorizontal: 16,
+      marginTop: 8,
+      marginBottom: 10,
+      fontSize: 16,
+    },
+    chipRow: { flexGrow: 0, paddingHorizontal: 12, marginBottom: 8 },
+    chip: {
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 20,
+      paddingVertical: 7,
+      paddingHorizontal: 14,
+      marginHorizontal: 4,
+      backgroundColor: colors.card,
+    },
+    chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    chipText: { color: colors.muted, fontWeight: "600" },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: 12,
+      padding: 16,
+      marginBottom: 10,
+      borderColor: colors.border,
+      borderWidth: 1,
+    },
+    cardTitle: { color: colors.text, fontSize: 17, fontWeight: "bold" },
+    cardSub: { color: colors.muted, marginTop: 4 },
+    empty: { color: colors.muted, textAlign: "center", marginTop: 40 },
+  });

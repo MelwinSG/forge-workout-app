@@ -12,11 +12,13 @@ import {
 } from "react-native";
 import MultiOptionPicker from "../../components/MultiOptionPicker";
 import OptionPicker from "../../components/OptionPicker";
-import { colors } from "../../constants/theme";
+import { Colors, useTheme, useThemedStyles } from "../../constants/theme";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 
 export default function Welcome() {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const { session, refreshProfile } = useAuth();
   const [name, setName] = useState("");
   const [age, setAge] = useState("");
@@ -148,7 +150,10 @@ export default function Welcome() {
           {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Continue</Text>}
         </Pressable>
 
-        <Pressable style={{ marginTop: 16, alignItems: "center" }} onPress={() => supabase.auth.signOut()}>
+        <Pressable
+          style={{ marginTop: 16, alignItems: "center" }}
+          onPress={() => supabase.auth.signOut()}
+        >
           <Text style={{ color: colors.muted }}>Log out</Text>
         </Pressable>
       </ScrollView>
@@ -156,23 +161,24 @@ export default function Welcome() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { padding: 24, paddingTop: 60 },
-  logo: { color: colors.primary, fontSize: 40, fontWeight: "bold", textAlign: "center" },
-  title: { color: colors.text, fontSize: 22, textAlign: "center", marginTop: 4 },
-  sub: { color: colors.muted, textAlign: "center", marginBottom: 24, marginTop: 4 },
-  input: {
-    backgroundColor: colors.card,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 10,
-    color: colors.text,
-    padding: 14,
-    marginBottom: 12,
-    fontSize: 16,
-  },
-  twoCols: { flexDirection: "row" },
-  error: { color: colors.error, marginBottom: 12 },
-  button: { backgroundColor: colors.primary, borderRadius: 10, padding: 15, alignItems: "center" },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
-});
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    container: { padding: 24, paddingTop: 60 },
+    logo: { color: colors.primary, fontSize: 40, fontWeight: "bold", textAlign: "center" },
+    title: { color: colors.text, fontSize: 22, textAlign: "center", marginTop: 4 },
+    sub: { color: colors.muted, textAlign: "center", marginBottom: 24, marginTop: 4 },
+    input: {
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 10,
+      color: colors.text,
+      padding: 14,
+      marginBottom: 12,
+      fontSize: 16,
+    },
+    twoCols: { flexDirection: "row" },
+    error: { color: colors.error, marginBottom: 12 },
+    button: { backgroundColor: colors.primary, borderRadius: 10, padding: 15, alignItems: "center" },
+    buttonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
+  });

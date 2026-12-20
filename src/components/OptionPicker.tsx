@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { colors } from "../constants/theme";
+import { Colors, useThemedStyles } from "../constants/theme";
 
 type Option = { value: string; label: string };
 
@@ -11,6 +11,8 @@ type Props = {
 };
 
 export default function OptionPicker({ title, options, value, onChange }: Props) {
+  const styles = useThemedStyles(makeStyles);
+
   return (
     <View style={{ marginBottom: 18 }}>
       <Text style={styles.title}>{title}</Text>
@@ -32,19 +34,20 @@ export default function OptionPicker({ title, options, value, onChange }: Props)
   );
 }
 
-const styles = StyleSheet.create({
-  title: { color: colors.text, fontWeight: "bold", marginBottom: 8, fontSize: 16 },
-  row: { flexDirection: "row", flexWrap: "wrap" },
-  option: {
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 10,
-    backgroundColor: colors.card,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    marginRight: 8,
-    marginBottom: 8,
-  },
-  optionActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  optionText: { color: colors.muted, fontWeight: "600" },
-});
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    title: { color: colors.text, fontWeight: "bold", marginBottom: 8, fontSize: 16 },
+    row: { flexDirection: "row", flexWrap: "wrap" },
+    option: {
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 10,
+      backgroundColor: colors.card,
+      paddingVertical: 10,
+      paddingHorizontal: 16,
+      marginRight: 8,
+      marginBottom: 8,
+    },
+    optionActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    optionText: { color: colors.muted, fontWeight: "600" },
+  });

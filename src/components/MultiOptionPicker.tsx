@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { colors } from "../constants/theme";
+import { Colors, useThemedStyles } from "../constants/theme";
 
 type Option = { value: string; label: string };
 
@@ -12,6 +12,8 @@ type Props = {
 };
 
 export default function MultiOptionPicker({ title, hint, options, values, onChange }: Props) {
+  const styles = useThemedStyles(makeStyles);
+
   function toggle(value: string) {
     onChange(values.includes(value) ? values.filter((v) => v !== value) : [...values, value]);
   }
@@ -41,20 +43,21 @@ export default function MultiOptionPicker({ title, hint, options, values, onChan
   );
 }
 
-const styles = StyleSheet.create({
-  title: { color: colors.text, fontWeight: "bold", fontSize: 16 },
-  hint: { color: colors.muted, marginTop: 2, marginBottom: 6 },
-  row: { flexDirection: "row", flexWrap: "wrap", marginTop: 6 },
-  option: {
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 10,
-    backgroundColor: colors.card,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    marginRight: 8,
-    marginBottom: 8,
-  },
-  optionActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  optionText: { color: colors.muted, fontWeight: "600" },
-});
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    title: { color: colors.text, fontWeight: "bold", fontSize: 16 },
+    hint: { color: colors.muted, marginTop: 2, marginBottom: 6 },
+    row: { flexDirection: "row", flexWrap: "wrap", marginTop: 6 },
+    option: {
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 10,
+      backgroundColor: colors.card,
+      paddingVertical: 10,
+      paddingHorizontal: 16,
+      marginRight: 8,
+      marginBottom: 8,
+    },
+    optionActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    optionText: { color: colors.muted, fontWeight: "600" },
+  });

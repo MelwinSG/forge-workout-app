@@ -13,7 +13,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { colors } from "../../../constants/theme";
+import { Colors, useTheme, useThemedStyles } from "../../../constants/theme";
 import { label } from "../../../constants/muscles";
 import { supabase } from "../../../lib/supabase";
 import { MuscleGroup } from "../../../types";
@@ -57,6 +57,8 @@ function SetRow({
   needsWeight: boolean;
   onChange: (patch: Patch) => void;
 }) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [w, setW] = useState(set.weight_kg ? String(set.weight_kg) : "");
   const [r, setR] = useState(String(set.reps));
 
@@ -127,6 +129,8 @@ function SetRow({
 }
 
 export default function WorkoutScreen() {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const [session, setSession] = useState<Session | null>(null);
   const [sets, setSets] = useState<SetData[]>([]);
@@ -370,52 +374,53 @@ export default function WorkoutScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24 },
-  title: { color: colors.text, fontSize: 24, fontWeight: "bold" },
-  progress: { color: colors.muted, marginTop: 4, marginBottom: 14 },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: 12,
-    borderColor: colors.border,
-    borderWidth: 1,
-    padding: 14,
-    marginBottom: 14,
-  },
-  exName: { color: colors.text, fontSize: 17, fontWeight: "bold" },
-  exMuscle: { color: colors.muted, marginBottom: 10, marginTop: 2 },
-  headerRow: { flexDirection: "row", alignItems: "center", marginBottom: 4 },
-  headerText: { color: colors.muted, fontSize: 12, fontWeight: "bold" },
-  setRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 8,
-    borderTopColor: colors.border,
-    borderTopWidth: 1,
-  },
-  setRowDone: { opacity: 0.6 },
-  setNum: { color: colors.muted, width: 24, fontWeight: "bold" },
-  input: {
-    backgroundColor: colors.background,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 8,
-    color: colors.text,
-    width: 70,
-    padding: 8,
-    textAlign: "center",
-    fontSize: 16,
-  },
-  x: { color: colors.muted, width: 24, textAlign: "center" },
-  actions: { flexDirection: "row", justifyContent: "space-between", marginTop: 10 },
-  link: { color: colors.primary, fontWeight: "bold" },
-  linkMuted: { color: colors.muted },
-  finish: {
-    backgroundColor: colors.primary,
-    borderRadius: 10,
-    padding: 15,
-    alignItems: "center",
-    marginTop: 6,
-  },
-  finishText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
-});
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24 },
+    title: { color: colors.text, fontSize: 24, fontWeight: "bold" },
+    progress: { color: colors.muted, marginTop: 4, marginBottom: 14 },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: 12,
+      borderColor: colors.border,
+      borderWidth: 1,
+      padding: 14,
+      marginBottom: 14,
+    },
+    exName: { color: colors.text, fontSize: 17, fontWeight: "bold" },
+    exMuscle: { color: colors.muted, marginBottom: 10, marginTop: 2 },
+    headerRow: { flexDirection: "row", alignItems: "center", marginBottom: 4 },
+    headerText: { color: colors.muted, fontSize: 12, fontWeight: "bold" },
+    setRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingVertical: 8,
+      borderTopColor: colors.border,
+      borderTopWidth: 1,
+    },
+    setRowDone: { opacity: 0.6 },
+    setNum: { color: colors.muted, width: 24, fontWeight: "bold" },
+    input: {
+      backgroundColor: colors.background,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 8,
+      color: colors.text,
+      width: 70,
+      padding: 8,
+      textAlign: "center",
+      fontSize: 16,
+    },
+    x: { color: colors.muted, width: 24, textAlign: "center" },
+    actions: { flexDirection: "row", justifyContent: "space-between", marginTop: 10 },
+    link: { color: colors.primary, fontWeight: "bold" },
+    linkMuted: { color: colors.muted },
+    finish: {
+      backgroundColor: colors.primary,
+      borderRadius: 10,
+      padding: 15,
+      alignItems: "center",
+      marginTop: 6,
+    },
+    finishText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
+  });

@@ -11,7 +11,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { colors } from "../constants/theme";
+import { Colors, useTheme, useThemedStyles } from "../constants/theme";
 
 type Props = {
   title: string;
@@ -30,6 +30,8 @@ export default function AuthForm({
   footerLinkLabel,
   footerHref,
 }: Props) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -101,28 +103,35 @@ export default function AuthForm({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flexGrow: 1, justifyContent: "center", padding: 24 },
-  logo: { color: colors.primary, fontSize: 44, fontWeight: "bold", textAlign: "center" },
-  title: { color: colors.text, fontSize: 22, textAlign: "center", marginBottom: 28, marginTop: 4 },
-  input: {
-    backgroundColor: colors.card,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 10,
-    color: colors.text,
-    padding: 14,
-    marginBottom: 12,
-    fontSize: 16,
-  },
-  error: { color: colors.error, marginBottom: 12 },
-  button: {
-    backgroundColor: colors.primary,
-    borderRadius: 10,
-    padding: 15,
-    alignItems: "center",
-    marginTop: 4,
-  },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
-  footer: { flexDirection: "row", justifyContent: "center", marginTop: 20 },
-});
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    container: { flexGrow: 1, justifyContent: "center", padding: 24 },
+    logo: { color: colors.primary, fontSize: 44, fontWeight: "bold", textAlign: "center" },
+    title: {
+      color: colors.text,
+      fontSize: 22,
+      textAlign: "center",
+      marginBottom: 28,
+      marginTop: 4,
+    },
+    input: {
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 10,
+      color: colors.text,
+      padding: 14,
+      marginBottom: 12,
+      fontSize: 16,
+    },
+    error: { color: colors.error, marginBottom: 12 },
+    button: {
+      backgroundColor: colors.primary,
+      borderRadius: 10,
+      padding: 15,
+      alignItems: "center",
+      marginTop: 4,
+    },
+    buttonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
+    footer: { flexDirection: "row", justifyContent: "center", marginTop: 20 },
+  });

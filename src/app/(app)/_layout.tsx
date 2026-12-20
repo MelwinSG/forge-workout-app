@@ -1,8 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
-import { colors } from "../../constants/theme";
+import { useTheme } from "../../constants/theme";
 
 export default function AppLayout() {
+  const { colors } = useTheme();
+
   return (
     <Tabs
       screenOptions={{
@@ -16,24 +18,30 @@ export default function AppLayout() {
         name="index"
         options={{
           title: "Home",
-          tabBarIcon: ({ color, size }) => <Ionicons name="home" color={color} size={size} />,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="home" color={color as string} size={size} />
+          ),
         }}
       />
       <Tabs.Screen
         name="plans"
         options={{
           title: "Plans",
-          tabBarIcon: ({ color, size }) => <Ionicons name="calendar" color={color} size={size} />,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="calendar" color={color as string} size={size} />
+          ),
         }}
       />
       <Tabs.Screen
         name="exercises"
         options={{
           title: "Exercises",
-          tabBarIcon: ({ color, size }) => <Ionicons name="barbell" color={color} size={size} />,
+          tabBarIcon: ({ color, size }) => (
+           <Ionicons name="barbell" color={color as string} size={size} />
+          ),
         }}
       />
-            <Tabs.Screen name="workout" options={{ href: null }} />
+      <Tabs.Screen name="workout" options={{ href: null }} />
     </Tabs>
   );
 }

@@ -1,13 +1,15 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { colors } from "../../../constants/theme";
+import { Colors, useTheme, useThemedStyles } from "../../../constants/theme";
 import { label } from "../../../constants/muscles";
 import { useAuth } from "../../../lib/auth";
 import { supabase } from "../../../lib/supabase";
 import { PlanDayRow, WorkoutPlan } from "../../../types";
 
 export default function PlanDetail() {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const { session } = useAuth();
   const [plan, setPlan] = useState<WorkoutPlan | null>(null);
@@ -118,20 +120,27 @@ export default function PlanDetail() {
   );
 }
 
-const styles = StyleSheet.create({
-  center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24 },
-  title: { color: colors.text, fontSize: 24, fontWeight: "bold" },
-  desc: { color: colors.muted, marginTop: 4, marginBottom: 16, lineHeight: 20 },
-  card: {
-    backgroundColor: colors.card,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 14,
-  },
-  dayName: { color: colors.primary, fontSize: 17, fontWeight: "bold", marginBottom: 8 },
-  ex: { color: colors.text, paddingVertical: 3 },
-  button: { backgroundColor: colors.primary, borderRadius: 10, padding: 13, alignItems: "center", marginTop: 12 },
-  buttonText: { color: "#fff", fontWeight: "bold" },
-});
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24 },
+    title: { color: colors.text, fontSize: 24, fontWeight: "bold" },
+    desc: { color: colors.muted, marginTop: 4, marginBottom: 16, lineHeight: 20 },
+    card: {
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 12,
+      padding: 14,
+      marginBottom: 14,
+    },
+    dayName: { color: colors.primary, fontSize: 17, fontWeight: "bold", marginBottom: 8 },
+    ex: { color: colors.text, paddingVertical: 3 },
+    button: {
+      backgroundColor: colors.primary,
+      borderRadius: 10,
+      padding: 13,
+      alignItems: "center",
+      marginTop: 12,
+    },
+    buttonText: { color: "#fff", fontWeight: "bold" },
+  });

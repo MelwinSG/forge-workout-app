@@ -1,10 +1,12 @@
 import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, View } from "react-native";
-import { colors } from "../constants/theme";
 import { AuthProvider, useAuth } from "../lib/auth";
+import { useTheme } from "../constants/theme";
 
 function RootNavigator() {
   const { session, loading, profileComplete } = useAuth();
+  const { colors } = useTheme();
 
   if (loading) {
     return (
@@ -15,7 +17,7 @@ function RootNavigator() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
       <Stack.Protected guard={!!session && profileComplete}>
         <Stack.Screen name="(app)" />
       </Stack.Protected>
@@ -32,6 +34,7 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <AuthProvider>
+      <StatusBar style="auto" />
       <RootNavigator />
     </AuthProvider>
   );

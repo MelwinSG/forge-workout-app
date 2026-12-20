@@ -1,12 +1,13 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
-import { colors } from "../../../constants/theme";
+import { Colors, useTheme, useThemedStyles } from "../../../constants/theme";
 import { label } from "../../../constants/muscles";
 import { supabase } from "../../../lib/supabase";
 import { Exercise } from "../../../types";
 
 function Tag({ text }: { text: string }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.tag}>
       <Text style={styles.tagText}>{text}</Text>
@@ -15,6 +16,8 @@ function Tag({ text }: { text: string }) {
 }
 
 export default function ExerciseDetail() {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const [exercise, setExercise] = useState<Exercise | null>(null);
   const [loading, setLoading] = useState(true);
@@ -75,22 +78,29 @@ export default function ExerciseDetail() {
   );
 }
 
-const styles = StyleSheet.create({
-  center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24 },
-  title: { color: colors.text, fontSize: 26, fontWeight: "bold", marginBottom: 14 },
-  tags: { flexDirection: "row", flexWrap: "wrap", marginBottom: 8 },
-  tag: {
-    backgroundColor: colors.card,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 16,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    marginRight: 8,
-    marginBottom: 8,
-  },
-  tagText: { color: colors.text },
-  heading: { color: colors.primary, fontSize: 18, fontWeight: "bold", marginTop: 16, marginBottom: 8 },
-  body: { color: colors.text, fontSize: 16, lineHeight: 24 },
-  note: { color: colors.muted, marginTop: 24, fontStyle: "italic" },
-});
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24 },
+    title: { color: colors.text, fontSize: 26, fontWeight: "bold", marginBottom: 14 },
+    tags: { flexDirection: "row", flexWrap: "wrap", marginBottom: 8 },
+    tag: {
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 16,
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+      marginRight: 8,
+      marginBottom: 8,
+    },
+    tagText: { color: colors.text },
+    heading: {
+      color: colors.primary,
+      fontSize: 18,
+      fontWeight: "bold",
+      marginTop: 16,
+      marginBottom: 8,
+    },
+    body: { color: colors.text, fontSize: 16, lineHeight: 24 },
+    note: { color: colors.muted, marginTop: 24, fontStyle: "italic" },
+  });

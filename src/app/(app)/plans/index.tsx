@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
-import { colors } from "../../../constants/theme";
+import { Colors, useTheme, useThemedStyles } from "../../../constants/theme";
 import { label } from "../../../constants/muscles";
 import { useAuth } from "../../../lib/auth";
 import { supabase } from "../../../lib/supabase";
@@ -16,6 +16,8 @@ type PlanSummary = {
 };
 
 export default function PlanList() {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const { profile } = useAuth();
   const [plans, setPlans] = useState<PlanSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,19 +81,20 @@ export default function PlanList() {
   );
 }
 
-const styles = StyleSheet.create({
-  center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24 },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    borderColor: colors.border,
-    borderWidth: 1,
-  },
-  cardRecommended: { borderColor: colors.primary },
-  badge: { color: colors.primary, fontWeight: "bold", fontSize: 12, marginBottom: 6 },
-  title: { color: colors.text, fontSize: 18, fontWeight: "bold" },
-  sub: { color: colors.muted, marginTop: 4 },
-  desc: { color: colors.text, marginTop: 8, lineHeight: 20 },
-});
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24 },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: 12,
+      padding: 16,
+      marginBottom: 12,
+      borderColor: colors.border,
+      borderWidth: 1,
+    },
+    cardRecommended: { borderColor: colors.primary },
+    badge: { color: colors.primary, fontWeight: "bold", fontSize: 12, marginBottom: 6 },
+    title: { color: colors.text, fontSize: 18, fontWeight: "bold" },
+    sub: { color: colors.muted, marginTop: 4 },
+    desc: { color: colors.text, marginTop: 8, lineHeight: 20 },
+  });
