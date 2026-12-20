@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -16,10 +17,21 @@ import { Colors, useTheme, useThemedStyles } from "../../constants/theme";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 
+type OnboardingDraft = {
+  name: string;
+  age: string;
+  height: string;
+  weight: string;
+  level: string | null;
+  goals: string[];
+  places: string[];
+};
+
 export default function Welcome() {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const { session, refreshProfile } = useAuth();
+
   const [name, setName] = useState("");
   const [age, setAge] = useState("");
   const [height, setHeight] = useState("");
@@ -29,68 +41,183 @@ export default function Welcome() {
   const [places, setPlaces] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [draftLoaded, setDraftLoaded] = useState(false);
 
-async function save() {
-  setError(null);
+  const draftKey = session
+    ? `forge_onboarding_draft_${session.user.id}`
+    : null;
 
-  const ageN = parseInt(age, 10);
-  const h = parseFloat(height.replace(",", "."));
-  const w = parseFloat(weight.replace(",", "."));
+  useEffect(() => {
+    if (!draftKey) return;
 
-  if (!name.trim()) return setError("Please enter your name.");
-  if (!ageN || ageN < 10 || ageN > 100)
-    return setError("Enter an age between 10 and 100.");
-  if (!h || h < 100 || h > 250)
-    return setError("Enter your height in cm (100 to 250).");
-  if (!w || w < 25 || w > 300)
-    return setError("Enter your weight in kg (25 to 300).");
-  if (!level) return setError("Please pick your experience level.");
-  if (goals.length === 0) return setError("Pick at least one goal.");
-  if (places.length === 0) return setError("Pick at least one place to train.");
-  if (!session) return;
+    let active = true;
 
-  setBusy(true);
+    async function loadDraft() {
+      try {
+        const savedDraft = await AsyncStorage.getItem(draftKey!);
 
-  try {
-    const { error: saveError } = await supabase
-      .from("profiles")
-      .update({
-        display_name: name.trim(),
-        age: ageN,
-        height_cm: h,
-        weight_kg: w,
-        experience_level: level,
-        goals,
-        training_locations: places,
-      })
-      .eq("id", session.user.id);
+        if (savedDraft && active) {
+          const draft: OnboardingDraft = JSON.parse(savedDraft);
 
-    if (saveError) {
-      setError(saveError.message);
+          setName(draft.name ?? "");
+          setAge(draft.age ?? "");
+          setHeight(draft.height ?? "");
+          setWeight(draft.weight ?? "");
+          setLevel(draft.level ?? null);
+          setGoals(draft.goals ?? []);
+          setPlaces(draft.places ?? []);
+        }
+      } catch (error) {
+        console.error("Unable to restore onboarding draft:", error);
+      } finally {
+        if (active) setDraftLoaded(true);
+      }
+    }
+
+    loadDraft();
+
+    return () => {
+      active = false;
+    };
+  }, [draftKey]);
+
+  useEffect(() => {
+    if (!draftKey || !draftLoaded) return;
+
+    const draft: OnboardingDraft = {
+      name,
+      age,
+      height,
+      weight,
+      level,
+      goals,
+      places,
+    };
+
+    AsyncStorage.setItem(draftKey, JSON.stringify(draft)).catch((error) => {
+      console.error("Unable to save onboarding draft:", error);
+    });
+  }, [
+    draftKey,
+    draftLoaded,
+    name,
+    age,
+    height,
+    weight,
+    level,
+    goals,
+    places,
+  ]);
+
+  async function save() {
+    setError(null);
+
+    const ageN = parseInt(age, 10);
+    const h = parseFloat(height.replace(",", "."));
+    const w = parseFloat(weight.replace(",", "."));
+
+    if (!name.trim()) {
+      setError("Please enter your name.");
       return;
     }
 
-    await refreshProfile();
-  } catch (saveException) {
-    setError(
-      saveException instanceof Error
-        ? saveException.message
-        : "Something went wrong. Please try again."
-    );
-  } finally {
-    setBusy(false);
+    if (!ageN || ageN < 10 || ageN > 100) {
+      setError("Enter an age between 10 and 100.");
+      return;
+    }
+
+    if (!h || h < 100 || h > 250) {
+      setError("Enter your height in cm (100 to 250).");
+      return;
+    }
+
+    if (!w || w < 25 || w > 300) {
+      setError("Enter your weight in kg (25 to 300).");
+      return;
+    }
+
+    if (!level) {
+      setError("Please pick your experience level.");
+      return;
+    }
+
+    if (goals.length === 0) {
+      setError("Pick at least one goal.");
+      return;
+    }
+
+    if (places.length === 0) {
+      setError("Pick at least one place to train.");
+      return;
+    }
+
+    if (!session) return;
+
+    setBusy(true);
+
+    try {
+      const result = await supabase
+        .from("profiles")
+        .upsert({
+          id: session.user.id,
+          display_name: name.trim(),
+          age: ageN,
+          height_cm: h,
+          weight_kg: w,
+          experience_level: level,
+          goals,
+          training_locations: places,
+        })
+        .select()
+        .single();
+
+      const savedProfile = result.data;
+      const saveError = result.error as { message: string } | null;
+
+      if (saveError) {
+        setError(saveError.message);
+        return;
+      }
+
+      if (!savedProfile) {
+        setError("Your profile could not be saved.");
+        return;
+      }
+
+      await refreshProfile();
+
+      if (draftKey) {
+        try {
+          await AsyncStorage.removeItem(draftKey);
+        } catch (draftError) {
+          console.error("Unable to clear onboarding draft:", draftError);
+        }
+      }
+    } catch (saveException) {
+      setError(
+        saveException instanceof Error
+          ? saveException.message
+          : "Something went wrong. Please try again."
+      );
+    } finally {
+      setBusy(false);
+    }
   }
-}
 
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: colors.background }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+      >
         <Text style={styles.logo}>FORGE</Text>
         <Text style={styles.title}>Tell us about you</Text>
-        <Text style={styles.sub}>This helps us build workouts that fit you.</Text>
+        <Text style={styles.sub}>
+          This helps us build workouts that fit you.
+        </Text>
 
         <TextInput
           style={styles.input}
@@ -99,6 +226,7 @@ async function save() {
           value={name}
           onChangeText={setName}
         />
+
         <TextInput
           style={styles.input}
           placeholder="Age"
@@ -107,6 +235,7 @@ async function save() {
           value={age}
           onChangeText={setAge}
         />
+
         <View style={styles.twoCols}>
           <TextInput
             style={[styles.input, { flex: 1, marginRight: 6 }]}
@@ -116,6 +245,7 @@ async function save() {
             value={height}
             onChangeText={setHeight}
           />
+
           <TextInput
             style={[styles.input, { flex: 1, marginLeft: 6 }]}
             placeholder="Weight (kg)"
@@ -136,6 +266,7 @@ async function save() {
             { value: "advanced", label: "Advanced" },
           ]}
         />
+
         <MultiOptionPicker
           title="Main goals"
           hint="Pick one or more"
@@ -148,6 +279,7 @@ async function save() {
             { value: "stay_fit", label: "Stay fit" },
           ]}
         />
+
         <MultiOptionPicker
           title="Where do you train?"
           hint="Pick one or both"
@@ -161,8 +293,16 @@ async function save() {
 
         {error && <Text style={styles.error}>{error}</Text>}
 
-        <Pressable style={[styles.button, busy && { opacity: 0.6 }]} onPress={save} disabled={busy}>
-          {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Continue</Text>}
+        <Pressable
+          style={[styles.button, busy && { opacity: 0.6 }]}
+          onPress={save}
+          disabled={busy}
+        >
+          {busy ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.buttonText}>Continue</Text>
+          )}
         </Pressable>
 
         <Pressable
@@ -178,10 +318,28 @@ async function save() {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    container: { padding: 24, paddingTop: 60 },
-    logo: { color: colors.primary, fontSize: 40, fontWeight: "bold", textAlign: "center" },
-    title: { color: colors.text, fontSize: 22, textAlign: "center", marginTop: 4 },
-    sub: { color: colors.muted, textAlign: "center", marginBottom: 24, marginTop: 4 },
+    container: {
+      padding: 24,
+      paddingTop: 60,
+    },
+    logo: {
+      color: colors.primary,
+      fontSize: 40,
+      fontWeight: "bold",
+      textAlign: "center",
+    },
+    title: {
+      color: colors.text,
+      fontSize: 22,
+      textAlign: "center",
+      marginTop: 4,
+    },
+    sub: {
+      color: colors.muted,
+      textAlign: "center",
+      marginBottom: 24,
+      marginTop: 4,
+    },
     input: {
       backgroundColor: colors.card,
       borderColor: colors.border,
@@ -192,8 +350,22 @@ const makeStyles = (colors: Colors) =>
       marginBottom: 12,
       fontSize: 16,
     },
-    twoCols: { flexDirection: "row" },
-    error: { color: colors.error, marginBottom: 12 },
-    button: { backgroundColor: colors.primary, borderRadius: 10, padding: 15, alignItems: "center" },
-    buttonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
+    twoCols: {
+      flexDirection: "row",
+    },
+    error: {
+      color: colors.error,
+      marginBottom: 12,
+    },
+    button: {
+      backgroundColor: colors.primary,
+      borderRadius: 10,
+      padding: 15,
+      alignItems: "center",
+    },
+    buttonText: {
+      color: "#fff",
+      fontSize: 16,
+      fontWeight: "bold",
+    },
   });
