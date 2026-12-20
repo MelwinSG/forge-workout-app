@@ -10,8 +10,16 @@ export default function Login() {
       footerLinkLabel="Create an account"
       footerHref="/register"
       onSubmit={async (email, password) => {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        return error ? error.message : null;
+        const { error } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+        });
+
+        if (error) {
+          return { error: error.message };
+        }
+
+        return null;
       }}
     />
   );

@@ -10,9 +10,22 @@ export default function Register() {
       footerLinkLabel="Log in"
       footerHref="/login"
       onSubmit={async (email, password) => {
-        const { data, error } = await supabase.auth.signUp({ email, password });
-        if (error) return error.message;
-        if (!data.session) return "Check your email to confirm your account, then log in.";
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+        });
+
+        if (error) {
+          return { error: error.message };
+        }
+
+        if (!data.session) {
+          return {
+            success:
+              "Account created! Check your email to confirm your account, then log in.",
+          };
+        }
+
         return null;
       }}
     />

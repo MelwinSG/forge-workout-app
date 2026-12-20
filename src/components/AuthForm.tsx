@@ -11,12 +11,18 @@ import {
   TextInput,
   View,
 } from "react-native";
+
 import { Colors, useTheme, useThemedStyles } from "../constants/theme";
+
+type SubmitResult = {
+  error?: string;
+  success?: string;
+} | null;
 
 type Props = {
   title: string;
   buttonLabel: string;
-  onSubmit: (email: string, password: string) => Promise<string | null>;
+  onSubmit: (email: string, password: string) => Promise<SubmitResult>;
   footerText: string;
   footerLinkLabel: string;
   footerHref: Href;
@@ -32,21 +38,56 @@ export default function AuthForm({
 }: Props) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   async function handleSubmit() {
+    if (busy) return;
+
     setError(null);
-    if (!email.trim() || !password) {
+    setSuccess(null);
+
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanEmail || !password.trim()) {
       setError("Please enter your email and password.");
       return;
     }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailRegex.test(cleanEmail)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+
+    if (password.length < 6) {
+      setError("Password must contain at least 6 characters.");
+      return;
+    }
+
     setBusy(true);
-    const message = await onSubmit(email.trim(), password);
-    setBusy(false);
-    if (message) setError(message);
+
+    try {
+      const result = await onSubmit(cleanEmail, password);
+
+      if (result?.error) {
+        setError(result.error);
+      }
+
+      if (result?.success) {
+        setSuccess(result.success);
+      }
+    } catch {
+      setError("Something went wrong. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -54,8 +95,12 @@ export default function AuthForm({
       style={{ flex: 1, backgroundColor: colors.background }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+      >
         <Text style={styles.logo}>FORGE</Text>
+
         <Text style={styles.title}>{title}</Text>
 
         <TextInput
@@ -63,22 +108,42 @@ export default function AuthForm({
           placeholder="Email"
           placeholderTextColor={colors.muted}
           autoCapitalize="none"
+          autoCorrect={false}
           keyboardType="email-address"
           autoComplete="email"
+          textContentType="emailAddress"
           value={email}
           onChangeText={setEmail}
-        />
-        <TextInput
-          style={styles.input}
-          placeholder="Password (min 6 characters)"
-          placeholderTextColor={colors.muted}
-          secureTextEntry
-          autoCapitalize="none"
-          value={password}
-          onChangeText={setPassword}
+          editable={!busy}
         />
 
+        <View style={styles.passwordContainer}>
+          <TextInput
+            style={styles.passwordInput}
+            placeholder="Password"
+            placeholderTextColor={colors.muted}
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoComplete="password"
+            value={password}
+            onChangeText={setPassword}
+            editable={!busy}
+          />
+
+          <Pressable
+            onPress={() => setShowPassword(!showPassword)}
+            disabled={busy}
+            style={styles.toggleButton}
+          >
+            <Text style={{ color: colors.primary }}>
+              {showPassword ? "Hide" : "Show"}
+            </Text>
+          </Pressable>
+        </View>
+
         {error && <Text style={styles.error}>{error}</Text>}
+
+        {success && <Text style={styles.success}>{success}</Text>}
 
         <Pressable
           style={[styles.button, busy && { opacity: 0.6 }]}
@@ -94,7 +159,11 @@ export default function AuthForm({
 
         <View style={styles.footer}>
           <Text style={{ color: colors.muted }}>{footerText} </Text>
-          <Link href={footerHref} style={{ color: colors.primary, fontWeight: "bold" }}>
+
+          <Link
+            href={footerHref}
+            style={{ color: colors.primary, fontWeight: "bold" }}
+          >
             {footerLinkLabel}
           </Link>
         </View>
@@ -105,8 +174,19 @@ export default function AuthForm({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    container: { flexGrow: 1, justifyContent: "center", padding: 24 },
-    logo: { color: colors.primary, fontSize: 44, fontWeight: "bold", textAlign: "center" },
+    container: {
+      flexGrow: 1,
+      justifyContent: "center",
+      padding: 24,
+    },
+
+    logo: {
+      color: colors.primary,
+      fontSize: 44,
+      fontWeight: "bold",
+      textAlign: "center",
+    },
+
     title: {
       color: colors.text,
       fontSize: 22,
@@ -114,6 +194,7 @@ const makeStyles = (colors: Colors) =>
       marginBottom: 28,
       marginTop: 4,
     },
+
     input: {
       backgroundColor: colors.card,
       borderColor: colors.border,
@@ -124,7 +205,38 @@ const makeStyles = (colors: Colors) =>
       marginBottom: 12,
       fontSize: 16,
     },
-    error: { color: colors.error, marginBottom: 12 },
+
+    passwordContainer: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 10,
+      marginBottom: 12,
+    },
+
+    passwordInput: {
+      flex: 1,
+      color: colors.text,
+      padding: 14,
+      fontSize: 16,
+    },
+
+    toggleButton: {
+      paddingHorizontal: 14,
+    },
+
+    error: {
+      color: colors.error,
+      marginBottom: 12,
+    },
+
+    success: {
+      color: "#16A34A",
+      marginBottom: 12,
+    },
+
     button: {
       backgroundColor: colors.primary,
       borderRadius: 10,
@@ -132,6 +244,16 @@ const makeStyles = (colors: Colors) =>
       alignItems: "center",
       marginTop: 4,
     },
-    buttonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
-    footer: { flexDirection: "row", justifyContent: "center", marginTop: 20 },
+
+    buttonText: {
+      color: "#fff",
+      fontSize: 16,
+      fontWeight: "bold",
+    },
+
+    footer: {
+      flexDirection: "row",
+      justifyContent: "center",
+      marginTop: 20,
+    },
   });
