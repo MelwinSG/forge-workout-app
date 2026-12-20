@@ -26,6 +26,7 @@ type Props = {
   footerText: string;
   footerLinkLabel: string;
   footerHref: Href;
+  showForgotPassword?: boolean;
 };
 
 export default function AuthForm({
@@ -35,6 +36,7 @@ export default function AuthForm({
   footerText,
   footerLinkLabel,
   footerHref,
+  showForgotPassword = false,
 }: Props) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -140,6 +142,17 @@ export default function AuthForm({
             </Text>
           </Pressable>
         </View>
+
+                {showForgotPassword && (
+          <View style={{ alignItems: "flex-end", marginBottom: 12 }}>
+            <Link
+              href="/forgot-password"
+              style={{ color: "#208AEF", fontWeight: "600" }}
+            >
+              Forgot Password?
+            </Link>
+          </View>
+        )}
 
         {error && <Text style={styles.error}>{error}</Text>}
 
