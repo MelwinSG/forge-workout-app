@@ -241,7 +241,7 @@ export default function AuthForm({
             style={{ marginTop: 16, alignItems: "center" }}
           >
             <Text style={{ color: colors.primary, fontWeight: "600" }}>
-              Didn't receive the confirmation email? Resend
+              Didn&apos;t receive the confirmation email? Resend
             </Text>
           </Pressable>
         )}
