@@ -86,6 +86,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Load the authenticated user's profile
   const loadProfile = useCallback(async () => {
+    // Defer state updates until after the effect has yielded.
+    await Promise.resolve();
+
     if (!userId) {
       setProfile(null);
       setProfileError(null);
@@ -123,7 +126,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [userId]);
 
   useEffect(() => {
-    loadProfile();
+    // Schedule profile loading after the effect has completed.
+    const timeout = setTimeout(() => {
+      void loadProfile();
+    }, 0);
+
+    return () => clearTimeout(timeout);
   }, [loadProfile]);
 
   // Check whether onboarding is complete
