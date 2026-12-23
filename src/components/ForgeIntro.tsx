@@ -130,7 +130,7 @@ useEffect(() => {
       easing: Easing.out(Easing.cubic),
     })
   );
-}, [segments.join("/"), logoTransition]);
+}, [isAuthScreen, logoTransition]);
 
   const start = useCallback(() => {
     if (started.current) return;

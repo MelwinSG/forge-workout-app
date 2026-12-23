@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { ActivityIndicator, View } from "react-native";
 
 import ForgeIntro from "../components/ForgeIntro";
@@ -15,8 +15,7 @@ import {
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const [showIntro, setShowIntro] = useState(true);
-  const hideIntro = useCallback(() => setShowIntro(false), []);
+ const hideIntro = useCallback(() => {}, []);
 
   return (
     <ThemeProvider>

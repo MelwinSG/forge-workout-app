@@ -41,6 +41,7 @@ type Session = {
   id: string;
   status: "in_progress" | "completed";
   plan_days: { name: string } | null;
+  custom_workouts: { name: string } | null;
   set_logs: SetData[];
 };
 
@@ -141,7 +142,9 @@ export default function WorkoutScreen() {
   useEffect(() => {
     supabase
       .from("workout_sessions")
-      .select("*, plan_days(name), set_logs(*, exercises(id, name, primary_muscle, equipment))")
+      .select(
+  "*, plan_days(name), custom_workouts(name), set_logs(*, exercises(id, name, primary_muscle, equipment))"
+)
       .eq("id", id)
       .maybeSingle()
       .then(({ data, error }) => {
@@ -305,7 +308,9 @@ export default function WorkoutScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>{session.plan_days?.name ?? "Workout"}</Text>
+        <Text style={styles.title}>
+  {session.custom_workouts?.name ?? session.plan_days?.name ?? "Workout"}
+</Text>
         <Text style={styles.progress}>
           {isDone ? "Completed ✅  " : ""}
           {done} / {sets.length} sets done

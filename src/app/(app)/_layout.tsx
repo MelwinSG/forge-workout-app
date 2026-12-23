@@ -113,6 +113,7 @@ export default function AppLayout() {
       <Tabs.Screen name="workout" options={{ href: null }} />
       <Tabs.Screen name="edit-profile" options={{ href: null }} />
       <Tabs.Screen name="account-settings" options={{ href: null }} />
+      <Tabs.Screen name="custom-workouts" options={{ href: null }} />
     </Tabs>
   );
 }

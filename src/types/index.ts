@@ -60,3 +60,27 @@ export type SetLog = {
   weight_kg: number;
   completed: boolean;
 };
+
+export type CustomWorkoutExercise = {
+  id: string;
+  workout_id: string;
+  exercise_id: string;
+  position: number;
+  target_sets: number;
+  target_reps: number;
+  exercises: {
+    id: string;
+    name: string;
+    primary_muscle: MuscleGroup;
+  } | null;
+};
+
+export type CustomWorkout = {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string | null;
+  created_at: string;
+  updated_at: string;
+  custom_workout_exercises: CustomWorkoutExercise[];
+};

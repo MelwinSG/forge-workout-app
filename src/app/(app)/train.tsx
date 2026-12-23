@@ -232,6 +232,35 @@ export default function TrainScreen() {
           color={colors.muted}
         />
       </TouchableOpacity>
+
+
+      <TouchableOpacity
+        style={styles.option}
+        onPress={() => router.push("/custom-workouts")}
+        activeOpacity={0.8}
+      >
+        <View style={styles.optionIcon}>
+          <Ionicons
+            name="create-outline"
+            size={23}
+            color={colors.tertiary}
+          />
+        </View>
+
+        <View style={styles.optionText}>
+          <Text style={styles.optionTitle}>My Custom Workouts</Text>
+          <Text style={styles.optionSubtitle}>
+            Create and manage your own routines
+          </Text>
+        </View>
+
+        <Ionicons
+          name="chevron-forward"
+          size={19}
+          color={colors.muted}
+        />
+      </TouchableOpacity>
+
     </ScrollView>
   );
 }
