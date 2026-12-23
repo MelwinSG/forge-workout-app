@@ -34,7 +34,9 @@ type Routine = {
 };
 
 export default function CustomWorkoutDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id: string }>();
+  const id = Array.isArray(params.id) ? params.id[0] : params.id;
+
   const { session } = useAuth();
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -44,7 +46,17 @@ export default function CustomWorkoutDetail() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    let active = true;
+
     const loadWorkout = async () => {
+      if (!id || !session?.user.id) {
+        setWorkout(null);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+
       const { data, error } = await supabase
         .from("custom_workouts")
         .select(`
@@ -64,10 +76,14 @@ export default function CustomWorkoutDetail() {
           )
         `)
         .eq("id", id)
+        .eq("user_id", session.user.id)
         .single();
+
+      if (!active) return;
 
       if (error) {
         Alert.alert("Could not load routine", error.message);
+        setWorkout(null);
       } else {
         setWorkout(data as unknown as Routine);
       }
@@ -76,7 +92,84 @@ export default function CustomWorkoutDetail() {
     };
 
     void loadWorkout();
-  }, [id]);
+
+    return () => {
+      active = false;
+    };
+  }, [id, session?.user.id]);
+
+  const editWorkout = () => {
+    if (!workout || busy) return;
+
+    router.push({
+      pathname: "/custom-workouts/create",
+      params: { id: workout.id },
+    });
+  };
+
+  const deleteWorkout = () => {
+    if (!workout || busy) return;
+
+    Alert.alert(
+      "Delete routine?",
+      `Are you sure you want to delete "${workout.name}"? This action cannot be undone.`,
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            void confirmDelete();
+          },
+        },
+      ]
+    );
+  };
+
+  const confirmDelete = async () => {
+    if (!workout || !session?.user.id || busy) return;
+
+    setBusy(true);
+
+    // Delete the routine's exercise associations first.
+    const { error: exercisesError } = await supabase
+      .from("custom_workout_exercises")
+      .delete()
+      .eq("workout_id", workout.id);
+
+    if (exercisesError) {
+      setBusy(false);
+      Alert.alert("Delete failed", exercisesError.message);
+      return;
+    }
+
+    // Delete only the current user's routine.
+    const { data: deletedWorkout, error: deleteError } = await supabase
+      .from("custom_workouts")
+      .delete()
+      .eq("id", workout.id)
+      .eq("user_id", session.user.id)
+      .select("id")
+      .maybeSingle();
+
+    if (deleteError || !deletedWorkout) {
+      setBusy(false);
+      Alert.alert(
+        "Delete failed",
+        deleteError?.message ?? "Could not delete this routine."
+      );
+      return;
+    }
+
+    setBusy(false);
+
+    Alert.alert("Routine deleted", "Your routine was deleted successfully.");
+
+    router.replace("/custom-workouts");
+  };
 
   const startWorkout = async () => {
     if (!session || !workout || busy) return;
@@ -152,6 +245,13 @@ export default function CustomWorkoutDetail() {
     return (
       <View style={styles.center}>
         <Text style={styles.error}>Routine not found.</Text>
+
+        <Pressable
+          style={styles.backButton}
+          onPress={() => router.replace("/custom-workouts")}
+        >
+          <Text style={styles.backText}>Back to routines</Text>
+        </Pressable>
       </View>
     );
   }
@@ -162,11 +262,31 @@ export default function CustomWorkoutDetail() {
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
+      <Text style={styles.eyebrow}>FORGE / MY ROUTINES</Text>
+
       <Text style={styles.title}>{workout.name}</Text>
 
       <Text style={styles.description}>
         {workout.description || "Your custom training routine"}
       </Text>
+
+      <View style={styles.actionRow}>
+        <Pressable
+          style={[styles.editButton, busy && styles.disabled]}
+          onPress={editWorkout}
+          disabled={busy}
+        >
+          <Text style={styles.editText}>✎ Edit routine</Text>
+        </Pressable>
+
+        <Pressable
+          style={[styles.deleteButton, busy && styles.disabled]}
+          onPress={deleteWorkout}
+          disabled={busy}
+        >
+          <Text style={styles.deleteText}>Delete</Text>
+        </Pressable>
+      </View>
 
       <Text style={styles.sectionTitle}>
         Exercises ({exercises.length})
@@ -227,6 +347,13 @@ const makeStyles = (colors: Colors) =>
       backgroundColor: colors.background,
       padding: 24,
     },
+    eyebrow: {
+      color: colors.primary,
+      fontSize: 11,
+      fontWeight: "900",
+      letterSpacing: 2,
+      marginBottom: 10,
+    },
     title: {
       color: colors.text,
       fontSize: 27,
@@ -236,6 +363,40 @@ const makeStyles = (colors: Colors) =>
       color: colors.muted,
       marginTop: 8,
       lineHeight: 21,
+    },
+    actionRow: {
+      flexDirection: "row",
+      gap: 10,
+      marginTop: 22,
+    },
+    editButton: {
+      flex: 1,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      padding: 14,
+      borderRadius: 12,
+      alignItems: "center",
+    },
+    editText: {
+      color: colors.primary,
+      fontWeight: "900",
+      fontSize: 14,
+    },
+    deleteButton: {
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.error,
+      paddingHorizontal: 17,
+      paddingVertical: 14,
+      borderRadius: 12,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    deleteText: {
+      color: colors.error,
+      fontWeight: "900",
+      fontSize: 14,
     },
     sectionTitle: {
       color: colors.text,
@@ -278,6 +439,16 @@ const makeStyles = (colors: Colors) =>
       color: colors.onPrimary,
       fontWeight: "900",
       fontSize: 16,
+    },
+    backButton: {
+      marginTop: 18,
+      padding: 13,
+      backgroundColor: colors.card,
+      borderRadius: 10,
+    },
+    backText: {
+      color: colors.primary,
+      fontWeight: "800",
     },
     disabled: {
       opacity: 0.5,

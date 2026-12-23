@@ -1,5 +1,5 @@
 
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -25,7 +25,25 @@ type SelectedExercise = {
   target_reps: number;
 };
 
+type RoutineExerciseRow = {
+  target_sets: number;
+  target_reps: number;
+  position: number;
+  exercises: Exercise | Exercise[] | null;
+};
+
+type RoutineData = {
+  id: string;
+  name: string;
+  description: string | null;
+  custom_workout_exercises: RoutineExerciseRow[];
+};
+
 export default function CreateCustomWorkout() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const workoutId = Array.isArray(id) ? id[0] : id;
+  const isEditing = Boolean(workoutId);
+
   const { session } = useAuth();
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -42,26 +60,102 @@ export default function CreateCustomWorkout() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Load exercise library and, when editing, the existing routine.
   useEffect(() => {
-    const loadExercises = async () => {
-      const { data, error: fetchError } = await supabase
+    let active = true;
+
+    const loadData = async () => {
+      setLoading(true);
+      setError(null);
+
+      const { data: exerciseData, error: exerciseError } = await supabase
         .from("exercises")
         .select("*")
         .order("name");
 
-      if (fetchError) {
-        setError(fetchError.message);
-      } else {
-        setExercises((data ?? []) as Exercise[]);
+      if (!active) return;
+
+      if (exerciseError) {
+        setError(exerciseError.message);
+        setLoading(false);
+        return;
+      }
+
+      setExercises((exerciseData ?? []) as Exercise[]);
+
+      if (workoutId) {
+        if (!session?.user.id) {
+          setError("Please sign in again to edit this routine.");
+          setLoading(false);
+          return;
+        }
+
+        const { data: routineData, error: routineError } = await supabase
+          .from("custom_workouts")
+          .select(`
+            id,
+            name,
+            description,
+            custom_workout_exercises (
+              target_sets,
+              target_reps,
+              position,
+              exercises (*)
+            )
+          `)
+          .eq("id", workoutId)
+          .eq("user_id", session.user.id)
+          .single();
+
+        if (!active) return;
+
+        if (routineError || !routineData) {
+          setError(
+            routineError?.message ?? "Could not load this routine."
+          );
+          setLoading(false);
+          return;
+        }
+
+        const routine = routineData as unknown as RoutineData;
+
+        setName(routine.name);
+        setDescription(routine.description ?? "");
+
+        const selectedExercises = [
+          ...routine.custom_workout_exercises,
+        ]
+          .sort((a, b) => a.position - b.position)
+          .map((item) => {
+            const exercise = Array.isArray(item.exercises)
+              ? item.exercises[0]
+              : item.exercises;
+
+            if (!exercise) return null;
+
+            return {
+              exercise,
+              target_sets: item.target_sets,
+              target_reps: item.target_reps,
+            };
+          })
+          .filter(
+            (item): item is SelectedExercise => item !== null
+          );
+
+        setSelected(selectedExercises);
       }
 
       setLoading(false);
     };
 
-    void loadExercises();
-  }, []);
+    void loadData();
 
-  // Dynamically generate muscle filters.
+    return () => {
+      active = false;
+    };
+  }, [workoutId, session?.user.id]);
+
   const muscleFilters = useMemo(
     () => [
       "All",
@@ -74,7 +168,6 @@ export default function CreateCustomWorkout() {
     [exercises]
   );
 
-  // Apply search and muscle filters together.
   const filteredExercises = useMemo(() => {
     const query = search.trim().toLowerCase();
 
@@ -89,8 +182,8 @@ export default function CreateCustomWorkout() {
     });
   }, [exercises, search, muscleFilter]);
 
-  const isSelected = (id: string) =>
-    selected.some((item) => item.exercise.id === id);
+  const isSelected = (exerciseId: string) =>
+    selected.some((item) => item.exercise.id === exerciseId);
 
   const toggleExercise = (exercise: Exercise) => {
     setSelected((current) => {
@@ -177,24 +270,73 @@ export default function CreateCustomWorkout() {
     setSaving(true);
     setError(null);
 
-    const { data: workout, error: workoutError } = await supabase
-      .from("custom_workouts")
-      .insert({
-        user_id: session.user.id,
-        name: name.trim(),
-        description: description.trim() || null,
-      })
-      .select("id")
-      .single();
+    let savedWorkoutId = workoutId;
 
-    if (workoutError || !workout) {
-      setError(workoutError?.message ?? "Could not create routine.");
+    // EDIT EXISTING ROUTINE
+    if (isEditing && workoutId) {
+      const { data: updatedWorkout, error: updateError } = await supabase
+        .from("custom_workouts")
+        .update({
+          name: name.trim(),
+          description: description.trim() || null,
+        })
+        .eq("id", workoutId)
+        .eq("user_id", session.user.id)
+        .select("id")
+        .maybeSingle();
+
+      if (updateError || !updatedWorkout) {
+        setError(
+          updateError?.message ??
+            "Could not update this routine. Check your permissions."
+        );
+        setSaving(false);
+        return;
+      }
+
+      // Remove the old exercise list before inserting the updated list.
+      const { error: deleteError } = await supabase
+        .from("custom_workout_exercises")
+        .delete()
+        .eq("workout_id", workoutId);
+
+      if (deleteError) {
+        setError(deleteError.message);
+        setSaving(false);
+        return;
+      }
+    } else {
+      // CREATE NEW ROUTINE
+      const { data: workout, error: workoutError } = await supabase
+        .from("custom_workouts")
+        .insert({
+          user_id: session.user.id,
+          name: name.trim(),
+          description: description.trim() || null,
+        })
+        .select("id")
+        .single();
+
+      if (workoutError || !workout) {
+        setError(
+          workoutError?.message ?? "Could not create routine."
+        );
+        setSaving(false);
+        return;
+      }
+
+      savedWorkoutId = workout.id;
+    }
+
+    if (!savedWorkoutId) {
+      setError("Could not identify the saved routine.");
       setSaving(false);
       return;
     }
 
+    // Insert the current exercise list.
     const exerciseRows = selected.map((item, index) => ({
-      workout_id: workout.id,
+      workout_id: savedWorkoutId,
       exercise_id: item.exercise.id,
       position: index,
       target_sets: item.target_sets,
@@ -206,10 +348,15 @@ export default function CreateCustomWorkout() {
       .insert(exerciseRows);
 
     if (exerciseError) {
-      await supabase
-        .from("custom_workouts")
-        .delete()
-        .eq("id", workout.id);
+      // If creating a new routine failed, remove its parent row.
+      // For edits, the previous exercise list has already been replaced.
+      if (!isEditing) {
+        await supabase
+          .from("custom_workouts")
+          .delete()
+          .eq("id", savedWorkoutId)
+          .eq("user_id", session.user.id);
+      }
 
       setError(exerciseError.message);
       setSaving(false);
@@ -217,7 +364,11 @@ export default function CreateCustomWorkout() {
     }
 
     setSaving(false);
-    router.replace("/custom-workouts");
+
+    router.replace({
+      pathname: "/custom-workouts/[id]",
+      params: { id: savedWorkoutId },
+    });
   };
 
   return (
@@ -235,10 +386,14 @@ export default function CreateCustomWorkout() {
           <View>
             <Text style={styles.eyebrow}>FORGE / BUILDER</Text>
 
-            <Text style={styles.heading}>Create routine</Text>
+            <Text style={styles.heading}>
+              {isEditing ? "Edit routine" : "Create routine"}
+            </Text>
 
             <Text style={styles.subtitle}>
-              Build your own training session.
+              {isEditing
+                ? "Update your training routine."
+                : "Build your own training session."}
             </Text>
 
             <Text style={styles.label}>Routine name *</Text>
@@ -472,9 +627,9 @@ export default function CreateCustomWorkout() {
           );
         }}
         ListEmptyComponent={
-  loading ? (
-    <View />
-  ) : (
+          loading ? (
+            <View />
+          ) : (
             <Text style={styles.empty}>
               No exercises found. Try another search or filter.
             </Text>
@@ -495,13 +650,14 @@ export default function CreateCustomWorkout() {
             saving && styles.savingButton,
           ]}
           onPress={saveWorkout}
-          disabled={saving}
+          disabled={saving || loading}
         >
           {saving ? (
             <ActivityIndicator color={colors.onPrimary} />
           ) : (
             <Text style={styles.saveText}>
-              Save routine · {selected.length} exercises
+              {isEditing ? "Update routine" : "Save routine"} ·{" "}
+              {selected.length} exercises
             </Text>
           )}
         </Pressable>
