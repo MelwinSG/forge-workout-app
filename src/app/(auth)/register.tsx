@@ -1,10 +1,11 @@
+
 import AuthForm from "../../components/AuthForm";
 import { supabase } from "../../lib/supabase";
 
 export default function Register() {
   return (
     <AuthForm
-    topSpacing={124}
+      topSpacing={124}
       title="Create your account"
       buttonLabel="Register"
       footerText="Already have an account?"
@@ -18,6 +19,12 @@ export default function Register() {
 
         if (error) {
           return { error: error.message };
+        }
+
+        if (data.user?.identities?.length === 0) {
+          return {
+            error: "This email is already registered. Please log in.",
+          };
         }
 
         if (!data.session) {

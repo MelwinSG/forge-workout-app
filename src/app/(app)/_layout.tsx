@@ -1,3 +1,4 @@
+
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 
@@ -18,11 +19,20 @@ export default function AppLayout() {
           backgroundColor: colors.card,
           borderTopColor: colors.border,
           borderTopWidth: 1,
+          height: 66,
+          paddingTop: 8,
+          paddingBottom: 8,
+          elevation: 0,
         },
 
         tabBarLabelStyle: {
-          fontWeight: "600",
-          fontSize: 11,
+          fontSize: 10,
+          fontWeight: "700",
+          marginTop: 3,
+        },
+
+        tabBarIconStyle: {
+          marginTop: 2,
         },
       }}
     >
@@ -30,50 +40,76 @@ export default function AppLayout() {
         name="index"
         options={{
           title: "Home",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons
-              name="home"
-              color={typeof color === "string" ? color : "#FFFFFF"}
-              size={size}
-            />
-          ),
+          tabBarIcon: ({ focused, size }) => (
+  <Ionicons
+    name="home"
+    color={focused ? colors.primary : colors.muted}
+    size={size}
+  />
+),
         }}
       />
 
       <Tabs.Screen
-        name="plans"
+        name="train"
         options={{
-          title: "Plans",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons
-              name="calendar"
-              color={typeof color === "string" ? color : "#FFFFFF"}
-              size={size}
-            />
-          ),
+          title: "Train",
+          tabBarIcon: ({ focused, size }) => (
+  <Ionicons
+    name="barbell"
+    color={focused ? colors.primary : colors.muted}
+    size={size}
+  />
+),
         }}
       />
 
       <Tabs.Screen
-        name="exercises"
+        name="progress"
         options={{
-          title: "Exercises",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons
-              name="barbell"
-              color={typeof color === "string" ? color : "#FFFFFF"}
-              size={size}
-            />
-          ),
+          title: "Progress",
+         tabBarIcon: ({ focused, size }) => (
+  <Ionicons
+    name="stats-chart"
+    color={focused ? colors.primary : colors.muted}
+    size={size}
+  />
+),
         }}
       />
 
       <Tabs.Screen
-        name="workout"
+        name="community"
         options={{
-          href: null,
+          title: "Community",
+          tabBarIcon: ({ focused, size }) => (
+  <Ionicons
+    name="people"
+    color={focused ? colors.primary : colors.muted}
+    size={size}
+  />
+),
         }}
       />
+
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: "Profile",
+          tabBarIcon: ({ focused, size }) => (
+  <Ionicons
+    name="person-circle"
+    color={focused ? colors.primary : colors.muted}
+    size={size}
+  />
+),
+        }}
+      />
+
+      {/* Existing routes retained, but hidden from navigation */}
+      <Tabs.Screen name="plans" options={{ href: null }} />
+      <Tabs.Screen name="exercises" options={{ href: null }} />
+      <Tabs.Screen name="workout" options={{ href: null }} />
     </Tabs>
   );
 }

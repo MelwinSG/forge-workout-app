@@ -35,9 +35,12 @@ function getFriendlyAuthError(message: string): string {
     return "Too many requests. Please wait a while and try again.";
   }
 
-  if (error.includes("user already registered")) {
-    return "This email is already registered. Please log in.";
-  }
+  if (
+  error.includes("user already registered") ||
+  error.includes("this email is already registered")
+) {
+  return "This email is already registered. Please log in.";
+}
 
   if (
     error.includes("network request failed") ||
@@ -116,9 +119,17 @@ export default function AuthForm({
         setError(getFriendlyAuthError(result.error));
       }
 
-      if (result?.success) setSuccess(result.success);
-    } catch {
-      setError("Something went wrong. Please try again.");
+      if (result?.success) {
+        setSuccess(result.success);
+      }
+    } catch (err) {
+      console.error("AUTH SUBMIT ERROR:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong. Please try again."
+      );
     } finally {
       setBusy(false);
     }
@@ -153,7 +164,9 @@ export default function AuthForm({
         setError(getFriendlyAuthError(result.error));
       }
 
-      if (result?.success) setSuccess(result.success);
+      if (result?.success) {
+        setSuccess(result.success);
+      }
     } catch {
       setError("Unable to resend email. Please try again.");
     } finally {
