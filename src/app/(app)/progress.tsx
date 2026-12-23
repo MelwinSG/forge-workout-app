@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   ScrollView,
@@ -21,6 +21,7 @@ type WorkoutSession = {
   set_logs: {
     exercise_id: string;
     weight_kg: number | null;
+    reps: number | null;
     completed: boolean;
     exercises: {
   name: string;
@@ -49,6 +50,17 @@ type MuscleDistributionItem = {
   name: string;
   sets: number;
   percentage: number;
+};
+
+type TrendMetric = "volume" | "duration" | "frequency";
+
+type TrendRange = 4 | 8 | 12;
+
+type TrendPoint = {
+  label: string;
+  volume: number;
+  duration: number;
+  workouts: number;
 };
 
 const initialWeeklyStats: WeeklyStats = {
@@ -91,6 +103,14 @@ function formatHours(totalSeconds: number) {
   if (minutes === 0) return `${hours}h`;
 
   return `${hours}h ${minutes}m`;
+}
+
+function formatVolume(value: number) {
+  if (value >= 1000) {
+    return `${(value / 1000).toFixed(1)}k kg`;
+  }
+
+  return `${Math.round(value).toLocaleString()} kg`;
 }
 
 function getLocalDateKey(dateString: string) {
@@ -171,6 +191,78 @@ function calculateWeeklyStats(sessions: WorkoutSession[]): WeeklyStats {
     previousWorkouts: previousWeek.length,
     dailyWorkouts,
   };
+}
+
+function calculateProgressTrends(
+  sessions: WorkoutSession[],
+  weeks: TrendRange
+): TrendPoint[] {
+  const now = new Date();
+
+  const currentMonday = getMonday(now);
+
+  const firstMonday = new Date(currentMonday);
+  firstMonday.setDate(
+    firstMonday.getDate() - (weeks - 1) * 7
+  );
+
+  const trends: TrendPoint[] = [];
+
+  for (let i = 0; i < weeks; i++) {
+    const weekStart = new Date(firstMonday);
+    weekStart.setDate(weekStart.getDate() + i * 7);
+
+    const weekEnd = new Date(weekStart);
+    weekEnd.setDate(weekEnd.getDate() + 7);
+
+    const weekSessions = sessions.filter((session) => {
+      const date = new Date(session.started_at);
+
+      return (
+        date >= weekStart &&
+        date < weekEnd &&
+        date <= now
+      );
+    });
+
+    let volume = 0;
+    let duration = 0;
+
+    for (const workout of weekSessions) {
+      duration += getDurationSeconds(
+        workout.started_at,
+        workout.completed_at
+      );
+
+      for (const set of workout.set_logs ?? []) {
+        if (!set.completed) continue;
+
+        const weight = Number(set.weight_kg);
+        const reps = Number(set.reps);
+
+        if (
+          Number.isFinite(weight) &&
+          Number.isFinite(reps) &&
+          weight > 0 &&
+          reps > 0
+        ) {
+          volume += weight * reps;
+        }
+      }
+    }
+
+    trends.push({
+      label: weekStart.toLocaleDateString("en-US", {
+        day: "numeric",
+        month: "short",
+      }),
+      volume,
+      duration,
+      workouts: weekSessions.length,
+    });
+  }
+
+  return trends;
 }
 
 function getMonthWorkoutCounts(sessions: WorkoutSession[]) {
@@ -355,8 +447,7 @@ function countWeightRecords(sessions: WorkoutSession[]) {
 export default function ProgressScreen() {
   const { colors } = useTheme();
   const { session } = useAuth();
-  const [muscleDistribution, setMuscleDistribution] =
-  useState<MuscleDistributionItem[]>([]);
+  const [muscleDistribution, setMuscleDistribution] = useState<MuscleDistributionItem[]>([]);
   const [workouts, setWorkouts] = useState<WorkoutSession[]>([]);
   const [calendarMonth, setCalendarMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -364,6 +455,8 @@ export default function ProgressScreen() {
   const [weeklyStats, setWeeklyStats] = useState(initialWeeklyStats);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [trendMetric, setTrendMetric] = useState<TrendMetric>("volume");
+  const [trendRange, setTrendRange] = useState<TrendRange>(8);
 
   useFocusEffect(
     useCallback(() => {
@@ -390,6 +483,7 @@ export default function ProgressScreen() {
   set_logs (
     exercise_id,
     weight_kg,
+    reps,
     completed,
     exercises (
       name,
@@ -486,7 +580,10 @@ const monthlyWorkouts = Object.entries(workoutCounts).reduce(
 const selectedWorkoutCount = selectedDate
   ? workoutCounts[selectedDate] ?? 0
   : 0;
-
+const progressTrends = useMemo(
+  () => calculateProgressTrends(workouts, trendRange),
+  [workouts, trendRange]
+);
   const styles = StyleSheet.create({
     container: {
       flex: 1,
@@ -698,6 +795,85 @@ muscleFill: {
   backgroundColor: colors.primary,
   borderRadius: 10,
 },
+trendCard: {
+  backgroundColor: colors.card,
+  borderRadius: 20,
+  borderWidth: 1,
+  borderColor: colors.border,
+  padding: 19,
+  marginTop: 18,
+},
+trendSelector: {
+  flexDirection: "row",
+  backgroundColor: colors.surface,
+  borderRadius: 12,
+  padding: 4,
+  marginTop: 18,
+},
+trendOption: {
+  flex: 1,
+  paddingVertical: 10,
+  alignItems: "center",
+  borderRadius: 9,
+},
+trendOptionText: {
+  color: colors.muted,
+  fontSize: 11,
+  fontWeight: "700",
+},
+trendActiveOption: {
+  backgroundColor: colors.primary,
+},
+trendActiveText: {
+  color: "#FFFFFF",
+},
+trendChart: {
+  height: 155,
+  flexDirection: "row",
+  alignItems: "flex-end",
+  justifyContent: "space-between",
+  marginTop: 25,
+},
+trendBarColumn: {
+  flex: 1,
+  height: "100%",
+  alignItems: "center",
+  justifyContent: "flex-end",
+},
+trendBarTrack: {
+  width: 17,
+  height: 115,
+  justifyContent: "flex-end",
+  backgroundColor: colors.surface,
+  borderRadius: 9,
+  overflow: "hidden",
+},
+trendBar: {
+  width: "100%",
+  backgroundColor: colors.primary,
+  borderRadius: 9,
+},
+trendLabel: {
+  color: colors.muted,
+  fontSize: 9,
+  marginTop: 9,
+},
+trendSummary: {
+  marginTop: 20,
+  padding: 14,
+  borderRadius: 13,
+  backgroundColor: colors.surface,
+},
+trendSummaryValue: {
+  color: colors.primary,
+  fontSize: 23,
+  fontWeight: "900",
+},
+trendSummaryLabel: {
+  color: colors.muted,
+  fontSize: 11,
+  marginTop: 5,
+},
   });
 
   return (
@@ -775,6 +951,187 @@ muscleFill: {
         ) : null}
       </View>
 
+
+      {/* PROGRESS TRENDS */}
+      {!loading && !error && (
+        <View style={styles.trendCard}>
+          <View style={styles.weeklyHeader}>
+            <Text style={styles.cardTitle}>Progress trends</Text>
+            <Ionicons
+              name="trending-up-outline"
+              size={21}
+              color={colors.primary}
+            />
+          </View>
+
+          <Text style={styles.cardDescription}>
+            Track how your training changes over time.
+          </Text>
+
+          {/* METRIC SELECTOR */}
+          <View style={styles.trendSelector}>
+            {([
+              { label: "Volume", value: "volume" },
+              { label: "Duration", value: "duration" },
+              { label: "Frequency", value: "frequency" },
+            ] as const).map((option) => {
+              const active = trendMetric === option.value;
+
+              return (
+                <Pressable
+                  key={option.value}
+                  onPress={() => setTrendMetric(option.value)}
+                  style={[
+                    styles.trendOption,
+                    active && styles.trendActiveOption,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.trendOptionText,
+                      active && styles.trendActiveText,
+                    ]}
+                  >
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {/* RANGE SELECTOR */}
+          <View style={styles.trendSelector}>
+            {([4, 8, 12] as const).map((range) => {
+              const active = trendRange === range;
+
+              return (
+                <Pressable
+                  key={range}
+                  onPress={() => setTrendRange(range)}
+                  style={[
+                    styles.trendOption,
+                    active && styles.trendActiveOption,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.trendOptionText,
+                      active && styles.trendActiveText,
+                    ]}
+                  >
+                    {range} weeks
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {/* CHART */}
+          {(() => {
+            const values = progressTrends.map((point) =>
+              trendMetric === "volume"
+                ? point.volume
+                : trendMetric === "duration"
+                  ? point.duration
+                  : point.workouts
+            );
+
+            const maximum = Math.max(1, ...values);
+            const total = values.reduce((sum, value) => sum + value, 0);
+
+            const summaryValue =
+  trendMetric === "volume"
+    ? formatVolume(total)
+    : trendMetric === "duration"
+      ? formatHours(total)
+      : `${total} workouts`;
+
+const weeklyAverage = total / trendRange;
+
+const averageValue =
+  trendMetric === "volume"
+    ? formatVolume(weeklyAverage)
+    : trendMetric === "duration"
+      ? formatHours(weeklyAverage)
+      : `${weeklyAverage.toFixed(1)} workouts`;
+
+const summaryLabel =
+  trendMetric === "volume"
+    ? "Total Training Volume"
+    : trendMetric === "duration"
+      ? "Total Training Time"
+      : "Total Completed Workouts";
+            return (
+              <>
+                {values.every((value) => value === 0) ? (
+                  <View style={{ paddingVertical: 35, alignItems: "center" }}>
+                    <Ionicons
+                      name="bar-chart-outline"
+                      size={30}
+                      color={colors.muted}
+                    />
+                    <Text style={styles.cardDescription}>
+                      Complete workouts to build your trends.
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.trendChart}>
+                    {progressTrends.map((point, index) => {
+                      const value = values[index];
+                      const height =
+                        value > 0 ? Math.max(5, (value / maximum) * 115) : 0;
+
+                      return (
+                        <View
+                          key={`${point.label}-${index}`}
+                          style={styles.trendBarColumn}
+                        >
+                          <View style={styles.trendBarTrack}>
+                            <View
+                              style={[
+                                styles.trendBar,
+                                { height },
+                              ]}
+                            />
+                          </View>
+
+                          <Text style={styles.trendLabel}>
+                            {point.label}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+
+                <View style={styles.trendSummary}>
+                  <Text style={styles.trendSummaryValue}>
+                    {summaryValue}
+                  </Text>
+                  <Text style={styles.trendSummaryLabel}>
+  {summaryLabel} · Last {trendRange} weeks
+</Text>
+
+<Text
+  style={[
+    styles.trendSummaryLabel,
+    { marginTop: 10 },
+  ]}
+>
+  Weekly average: {averageValue}
+</Text>
+
+{trendMetric === "volume" && (
+  <Text style={styles.trendSummaryLabel}>
+    Weight × reps across completed weighted sets.
+  </Text>
+)}
+                </View>
+              </>
+            );
+          })()}
+        </View>
+      )}
               {/* WEEKLY ACTIVITY */}
       {!loading && !error && (
         <View style={styles.weeklyCard}>
