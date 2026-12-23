@@ -1,17 +1,253 @@
-import { router } from "expo-router";
+
 import { Ionicons } from "@expo/vector-icons";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
 import {
-  Pressable,
+  ActivityIndicator,
   ScrollView,
+  Pressable,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 
 import { useTheme } from "../../constants/theme";
+import { useAuth } from "../../lib/auth";
+import { supabase } from "../../lib/supabase";
+
+type WorkoutSession = {
+  id: string;
+  started_at: string;
+  completed_at: string | null;
+  set_logs: {
+    exercise_id: string;
+    weight_kg: number | null;
+    completed: boolean;
+  }[];
+};
+
+type ProgressStats = {
+  workouts: number;
+  hours: string;
+  streak: number;
+  records: number;
+};
+
+const initialStats: ProgressStats = {
+  workouts: 0,
+  hours: "0h",
+  streak: 0,
+  records: 0,
+};
+
+function getDurationSeconds(
+  startedAt: string,
+  completedAt: string | null
+) {
+  if (!completedAt) return 0;
+
+  const start = new Date(startedAt).getTime();
+  const end = new Date(completedAt).getTime();
+
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    return 0;
+  }
+
+  return Math.max(0, Math.floor((end - start) / 1000));
+}
+
+function formatHours(totalSeconds: number) {
+  const totalMinutes = Math.floor(totalSeconds / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+
+  if (hours === 0) return `${minutes}m`;
+  if (minutes === 0) return `${hours}h`;
+
+  return `${hours}h ${minutes}m`;
+}
+
+function getLocalDateKey(dateString: string) {
+  const date = new Date(dateString);
+
+  if (!Number.isFinite(date.getTime())) return null;
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function getStreak(sessions: WorkoutSession[]) {
+  const workoutDays = new Set(
+    sessions
+      .map((session) => getLocalDateKey(session.started_at))
+      .filter((day): day is string => day !== null)
+  );
+
+  if (workoutDays.size === 0) return 0;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const todayKey = getLocalDateKey(today.toISOString());
+
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+
+  const yesterdayKey = getLocalDateKey(yesterday.toISOString());
+
+  if (!todayKey || !yesterdayKey) return 0;
+
+  let currentDate: Date;
+
+  if (workoutDays.has(todayKey)) {
+    currentDate = today;
+  } else if (workoutDays.has(yesterdayKey)) {
+    currentDate = yesterday;
+  } else {
+    return 0;
+  }
+
+  let streak = 0;
+
+  while (true) {
+    const key = getLocalDateKey(currentDate.toISOString());
+
+    if (!key || !workoutDays.has(key)) break;
+
+    streak += 1;
+    currentDate.setDate(currentDate.getDate() - 1);
+  }
+
+  return streak;
+}
+
+function countWeightRecords(sessions: WorkoutSession[]) {
+  const bestWeights = new Map<string, number>();
+  let records = 0;
+
+  const orderedSessions = [...sessions].sort(
+    (a, b) =>
+      new Date(a.started_at).getTime() -
+      new Date(b.started_at).getTime()
+  );
+
+  for (const session of orderedSessions) {
+    const completedSets = (session.set_logs ?? []).filter(
+      (set) =>
+        set.completed &&
+        set.exercise_id &&
+        set.weight_kg !== null &&
+        Number.isFinite(Number(set.weight_kg)) &&
+        Number(set.weight_kg) > 0
+    );
+
+    for (const set of completedSets) {
+      const weight = Number(set.weight_kg);
+      const previousBest = bestWeights.get(set.exercise_id);
+
+      if (previousBest === undefined || weight > previousBest) {
+        if (previousBest !== undefined) {
+          records += 1;
+        }
+
+        bestWeights.set(set.exercise_id, weight);
+      }
+    }
+  }
+
+  return records;
+}
 
 export default function ProgressScreen() {
   const { colors } = useTheme();
+  const { session } = useAuth();
+
+  const [stats, setStats] = useState(initialStats);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      let mounted = true;
+
+      async function loadProgress() {
+        if (!session?.user.id) {
+          setStats(initialStats);
+          setLoading(false);
+          return;
+        }
+
+        setLoading(true);
+        setError(null);
+
+        try {
+          const { data, error: queryError } = await supabase
+            .from("workout_sessions")
+            .select(`
+              id,
+              started_at,
+              completed_at,
+              set_logs (
+                exercise_id,
+                weight_kg,
+                completed
+              )
+            `)
+            .eq("user_id", session.user.id)
+            .eq("status", "completed")
+            .order("started_at", { ascending: true });
+
+          if (queryError) throw queryError;
+
+          const workouts = (data ?? []) as unknown as WorkoutSession[];
+
+          const totalSeconds = workouts.reduce(
+            (total, workout) =>
+              total +
+              getDurationSeconds(
+                workout.started_at,
+                workout.completed_at
+              ),
+            0
+          );
+
+          const nextStats: ProgressStats = {
+            workouts: workouts.length,
+            hours: formatHours(totalSeconds),
+            streak: getStreak(workouts),
+            records: countWeightRecords(workouts),
+          };
+
+          if (mounted) {
+            setStats(nextStats);
+          }
+        } catch (err) {
+          console.error("Progress loading error:", err);
+
+          if (mounted) {
+            setError(
+              err instanceof Error
+                ? err.message
+                : "Unable to load progress."
+            );
+          }
+        } finally {
+          if (mounted) {
+            setLoading(false);
+          }
+        }
+      }
+
+      void loadProgress();
+
+      return () => {
+        mounted = false;
+      };
+    }, [session])
+  );
 
   const styles = StyleSheet.create({
     container: {
@@ -119,6 +355,11 @@ export default function ProgressScreen() {
       fontSize: 11,
       marginTop: 5,
     },
+    errorText: {
+      color: colors.error,
+      fontSize: 11,
+      marginTop: 12,
+    },
   });
 
   return (
@@ -140,45 +381,71 @@ export default function ProgressScreen() {
         <Text style={styles.cardTitle}>Your overview</Text>
 
         <Text style={styles.cardDescription}>
-          Your training statistics will appear here as
-          you complete workouts.
+          Your training activity, calculated from completed sessions.
         </Text>
 
-        <View style={styles.statsRow}>
-          <View style={styles.stat}>
-            <Text style={styles.statValue}>--</Text>
-            <Text style={styles.statLabel}>Workouts</Text>
+        {loading ? (
+          <View style={{ paddingVertical: 25 }}>
+            <ActivityIndicator color={colors.primary} size="large" />
+            <Text
+              style={[
+                styles.cardDescription,
+                { textAlign: "center" },
+              ]}
+            >
+              Loading your progress...
+            </Text>
           </View>
+        ) : (
+          <>
+            <View style={styles.statsRow}>
+              <View style={styles.stat}>
+                <Text style={styles.statValue}>
+                  {stats.workouts}
+                </Text>
+                <Text style={styles.statLabel}>Workouts</Text>
+              </View>
 
-          <View style={styles.stat}>
-            <Text style={styles.statValue}>--</Text>
-            <Text style={styles.statLabel}>Hours trained</Text>
-          </View>
-        </View>
+              <View style={styles.stat}>
+                <Text style={styles.statValue}>
+                  {stats.hours}
+                </Text>
+                <Text style={styles.statLabel}>Hours trained</Text>
+              </View>
+            </View>
 
-        <View style={styles.statsRow}>
-          <View style={styles.stat}>
-            <Text style={styles.statValue}>--</Text>
-            <Text style={styles.statLabel}>Streak</Text>
-          </View>
+            <View style={styles.statsRow}>
+              <View style={styles.stat}>
+                <Text style={styles.statValue}>
+                  {stats.streak}
+                </Text>
+                <Text style={styles.statLabel}>Day streak</Text>
+              </View>
 
-          <View style={styles.stat}>
-            <Text style={styles.statValue}>--</Text>
-            <Text style={styles.statLabel}>Records</Text>
-          </View>
-        </View>
+              <View style={styles.stat}>
+                <Text style={styles.statValue}>
+                  {stats.records}
+                </Text>
+                <Text style={styles.statLabel}>Weight PRs</Text>
+              </View>
+            </View>
+          </>
+        )}
+
+        {error ? (
+          <Text style={styles.errorText}>{error}</Text>
+        ) : null}
       </View>
 
       <Text style={styles.sectionTitle}>Explore progress</Text>
 
-      {/* Muscle development */}
       <Pressable
         style={styles.feature}
-        onPress={() => {}}
+        onPress={() => router.push("/muscle-development")}
       >
         <View style={styles.featureIcon}>
           <Ionicons
-            name="body-outline"
+            name="fitness-outline"
             size={23}
             color={colors.primary}
           />
@@ -186,11 +453,10 @@ export default function ProgressScreen() {
 
         <View style={styles.featureText}>
           <Text style={styles.featureTitle}>
-            Muscle development
+            Muscle Development
           </Text>
-
           <Text style={styles.featureSubtitle}>
-            Visualise your muscle training history
+            View muscle XP, ranks and development
           </Text>
         </View>
 
@@ -201,11 +467,7 @@ export default function ProgressScreen() {
         />
       </Pressable>
 
-      {/* Personal records */}
-      <Pressable
-        style={styles.feature}
-        onPress={() => {}}
-      >
+      <Pressable style={styles.feature}>
         <View style={styles.featureIcon}>
           <Ionicons
             name="trophy-outline"
@@ -218,7 +480,6 @@ export default function ProgressScreen() {
           <Text style={styles.featureTitle}>
             Personal records
           </Text>
-
           <Text style={styles.featureSubtitle}>
             Keep track of your achievements
           </Text>
@@ -231,7 +492,6 @@ export default function ProgressScreen() {
         />
       </Pressable>
 
-      {/* Training history */}
       <Pressable
         style={styles.feature}
         onPress={() => router.push("/workout-history")}
@@ -248,7 +508,6 @@ export default function ProgressScreen() {
           <Text style={styles.featureTitle}>
             Training history
           </Text>
-
           <Text style={styles.featureSubtitle}>
             Review your previous sessions
           </Text>
