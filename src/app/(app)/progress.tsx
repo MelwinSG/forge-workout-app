@@ -33,6 +33,22 @@ type ProgressStats = {
   records: number;
 };
 
+type WeeklyStats = {
+  workouts: number;
+  seconds: number;
+  sets: number;
+  previousWorkouts: number;
+  dailyWorkouts: number[];
+};
+
+const initialWeeklyStats: WeeklyStats = {
+  workouts: 0,
+  seconds: 0,
+  sets: 0,
+  previousWorkouts: 0,
+  dailyWorkouts: [0, 0, 0, 0, 0, 0, 0],
+};
+
 const initialStats: ProgressStats = {
   workouts: 0,
   hours: "0h",
@@ -77,6 +93,74 @@ function getLocalDateKey(dateString: string) {
   const day = String(date.getDate()).padStart(2, "0");
 
   return `${year}-${month}-${day}`;
+}
+
+function getMonday(date: Date) {
+  const monday = new Date(date);
+  monday.setHours(0, 0, 0, 0);
+
+  const day = (monday.getDay() + 6) % 7;
+  monday.setDate(monday.getDate() - day);
+
+  return monday;
+}
+
+function calculateWeeklyStats(sessions: WorkoutSession[]): WeeklyStats {
+  const now = new Date();
+  const thisMonday = getMonday(now);
+
+  const nextMonday = new Date(thisMonday);
+  nextMonday.setDate(nextMonday.getDate() + 7);
+
+  const previousMonday = new Date(thisMonday);
+  previousMonday.setDate(previousMonday.getDate() - 7);
+
+  const currentWeek = sessions.filter((session) => {
+    const date = new Date(session.started_at).getTime();
+
+    return (
+      date >= thisMonday.getTime() &&
+      date < nextMonday.getTime()
+    );
+  });
+
+  const previousWeek = sessions.filter((session) => {
+    const date = new Date(session.started_at).getTime();
+
+    return (
+      date >= previousMonday.getTime() &&
+      date < thisMonday.getTime()
+    );
+  });
+
+  const dailyWorkouts = Array(7).fill(0) as number[];
+
+  let seconds = 0;
+  let sets = 0;
+
+  for (const workout of currentWeek) {
+    const date = new Date(workout.started_at);
+    const day = (date.getDay() + 6) % 7;
+
+    dailyWorkouts[day] += 1;
+
+    seconds += getDurationSeconds(
+      workout.started_at,
+      workout.completed_at
+    );
+
+    sets += (workout.set_logs ?? []).filter(
+      (set) => set.completed
+    ).length;
+  }
+
+  return {
+    workouts: currentWeek.length,
+    seconds,
+    sets,
+    previousWorkouts: previousWeek.length,
+    dailyWorkouts,
+  };
 }
 
 function getStreak(sessions: WorkoutSession[]) {
@@ -166,6 +250,7 @@ export default function ProgressScreen() {
   const { session } = useAuth();
 
   const [stats, setStats] = useState(initialStats);
+  const [weeklyStats, setWeeklyStats] = useState(initialWeeklyStats);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -221,8 +306,11 @@ export default function ProgressScreen() {
             records: countWeightRecords(workouts),
           };
 
+          const nextWeeklyStats = calculateWeeklyStats(workouts);
+
           if (mounted) {
             setStats(nextStats);
+            setWeeklyStats(nextWeeklyStats);
           }
         } catch (err) {
           console.error("Progress loading error:", err);
@@ -360,6 +448,68 @@ export default function ProgressScreen() {
       fontSize: 11,
       marginTop: 12,
     },
+    weeklyCard: {
+  backgroundColor: colors.card,
+  borderRadius: 20,
+  borderWidth: 1,
+  borderColor: colors.border,
+  padding: 19,
+  marginTop: 18,
+},
+weeklyHeader: {
+  flexDirection: "row",
+  justifyContent: "space-between",
+  alignItems: "center",
+},
+weeklyChart: {
+  height: 130,
+  flexDirection: "row",
+  alignItems: "flex-end",
+  justifyContent: "space-between",
+  marginTop: 24,
+},
+weeklyBarColumn: {
+  flex: 1,
+  alignItems: "center",
+  justifyContent: "flex-end",
+  height: "100%",
+  gap: 8,
+},
+weeklyBar: {
+  width: 15,
+  borderRadius: 8,
+  backgroundColor: colors.primary,
+},
+weeklyDay: {
+  color: colors.muted,
+  fontSize: 11,
+},
+weeklyStatsRow: {
+  flexDirection: "row",
+  justifyContent: "space-between",
+  marginTop: 24,
+  paddingTop: 18,
+  borderTopWidth: 1,
+  borderTopColor: colors.border,
+},
+weeklyStat: {
+  flex: 1,
+},
+weeklyValue: {
+  color: colors.text,
+  fontSize: 19,
+  fontWeight: "900",
+},
+weeklyLabel: {
+  color: colors.muted,
+  fontSize: 10,
+  marginTop: 5,
+},
+weeklyComparison: {
+  color: colors.muted,
+  fontSize: 12,
+  marginTop: 12,
+},
   });
 
   return (
@@ -437,6 +587,92 @@ export default function ProgressScreen() {
         ) : null}
       </View>
 
+              {/* WEEKLY ACTIVITY */}
+      {!loading && !error && (
+        <View style={styles.weeklyCard}>
+          <View style={styles.weeklyHeader}>
+            <Text style={styles.cardTitle}>Weekly activity</Text>
+            <Ionicons
+              name="bar-chart-outline"
+              size={21}
+              color={colors.primary}
+            />
+          </View>
+
+          <Text style={styles.cardDescription}>
+            Your training activity from Monday to Sunday.
+          </Text>
+
+          <View style={styles.weeklyChart}>
+            {["M", "T", "W", "T", "F", "S", "S"].map(
+              (day, index) => {
+                const count = weeklyStats.dailyWorkouts[index];
+                const maximum = Math.max(
+                  1,
+                  ...weeklyStats.dailyWorkouts
+                );
+
+                return (
+                  <View
+                    key={index}
+                    style={styles.weeklyBarColumn}
+                  >
+                    <View
+                      style={[
+                        styles.weeklyBar,
+                        {
+                          height: Math.max(
+                            4,
+                            (count / maximum) * 90
+                          ),
+                          opacity: count > 0 ? 1 : 0.2,
+                        },
+                      ]}
+                    />
+
+                    <Text style={styles.weeklyDay}>
+                      {day}
+                    </Text>
+                  </View>
+                );
+              }
+            )}
+          </View>
+
+          <View style={styles.weeklyStatsRow}>
+            <View style={styles.weeklyStat}>
+              <Text style={styles.weeklyValue}>
+                {weeklyStats.workouts}
+              </Text>
+              <Text style={styles.weeklyLabel}>Workouts</Text>
+            </View>
+
+            <View style={styles.weeklyStat}>
+              <Text style={styles.weeklyValue}>
+                {formatHours(weeklyStats.seconds)}
+              </Text>
+              <Text style={styles.weeklyLabel}>Training time</Text>
+            </View>
+
+            <View style={styles.weeklyStat}>
+              <Text style={styles.weeklyValue}>
+                {weeklyStats.sets}
+              </Text>
+              <Text style={styles.weeklyLabel}>Completed sets</Text>
+            </View>
+          </View>
+
+          <Text style={styles.weeklyComparison}>
+            {weeklyStats.workouts -
+              weeklyStats.previousWorkouts > 0
+              ? `+${weeklyStats.workouts - weeklyStats.previousWorkouts} workouts compared with last week`
+              : weeklyStats.workouts -
+                  weeklyStats.previousWorkouts < 0
+                ? `${weeklyStats.workouts - weeklyStats.previousWorkouts} workouts compared with last week`
+                : "Same number of workouts as last week"}
+          </Text>
+        </View>
+      )}
       <Text style={styles.sectionTitle}>Explore progress</Text>
 
       <Pressable
