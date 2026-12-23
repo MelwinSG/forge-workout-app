@@ -173,6 +173,42 @@ function calculateWeeklyStats(sessions: WorkoutSession[]): WeeklyStats {
   };
 }
 
+function getMonthWorkoutCounts(sessions: WorkoutSession[]) {
+  const counts: Record<string, number> = {};
+
+  for (const session of sessions) {
+    const dateKey = getLocalDateKey(session.started_at);
+
+    if (!dateKey) continue;
+
+    counts[dateKey] = (counts[dateKey] ?? 0) + 1;
+  }
+
+  return counts;
+}
+
+function getMonthCalendarDates(date: Date) {
+  const year = date.getFullYear();
+  const month = date.getMonth();
+
+  const firstDay = new Date(year, month, 1);
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  const startOffset = (firstDay.getDay() + 6) % 7;
+
+  return [
+    ...Array(startOffset).fill(null),
+    ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
+  ];
+}
+
+function getMonthLabel(date: Date) {
+  return date.toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+  });
+}
+
 function calculateMuscleDistribution(
   sessions: WorkoutSession[],
 ): MuscleDistributionItem[] {
@@ -321,6 +357,9 @@ export default function ProgressScreen() {
   const { session } = useAuth();
   const [muscleDistribution, setMuscleDistribution] =
   useState<MuscleDistributionItem[]>([]);
+  const [workouts, setWorkouts] = useState<WorkoutSession[]>([]);
+const [calendarMonth, setCalendarMonth] = useState(new Date());
+const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [stats, setStats] = useState(initialStats);
   const [weeklyStats, setWeeklyStats] = useState(initialWeeklyStats);
   const [loading, setLoading] = useState(true);
@@ -334,6 +373,7 @@ export default function ProgressScreen() {
         if (!session?.user.id) {
           setStats(initialStats);
           setLoading(false);
+          setWorkouts([]);
           return;
         }
 
@@ -385,10 +425,11 @@ export default function ProgressScreen() {
           const nextWeeklyStats = calculateWeeklyStats(workouts);
           const nextMuscleDistribution = calculateMuscleDistribution(workouts);
           if (mounted) {
-            setStats(nextStats);
-            setWeeklyStats(nextWeeklyStats);
-            setMuscleDistribution(nextMuscleDistribution);
-          }
+  setWorkouts(workouts);
+  setStats(nextStats);
+  setWeeklyStats(nextWeeklyStats);
+  setMuscleDistribution(nextMuscleDistribution);
+}
         } catch (err) {
           console.error("Progress loading error:", err);
 
@@ -413,6 +454,37 @@ export default function ProgressScreen() {
       };
     }, [session])
   );
+
+  const workoutCounts = getMonthWorkoutCounts(workouts);
+
+const calendarDates = getMonthCalendarDates(calendarMonth);
+
+const activeDays = Object.keys(workoutCounts).filter((date) => {
+  const [year, month] = date.split("-").map(Number);
+
+  return (
+    year === calendarMonth.getFullYear() &&
+    month === calendarMonth.getMonth() + 1
+  );
+}).length;
+
+const monthlyWorkouts = Object.entries(workoutCounts).reduce(
+  (total, [date, count]) => {
+    const [year, month] = date.split("-").map(Number);
+
+    return (
+      year === calendarMonth.getFullYear() &&
+      month === calendarMonth.getMonth() + 1
+    )
+      ? total + count
+      : total;
+  },
+  0
+);
+
+const selectedWorkoutCount = selectedDate
+  ? workoutCounts[selectedDate] ?? 0
+  : 0;
 
   const styles = StyleSheet.create({
     container: {
@@ -786,6 +858,242 @@ muscleFill: {
                 ? `${weeklyStats.workouts - weeklyStats.previousWorkouts} workouts compared with last week`
                 : "Same number of workouts as last week"}
           </Text>
+        </View>
+      )}
+
+
+      {/* WORKOUT FREQUENCY CALENDAR */}
+      {!loading && !error && (
+        <View style={styles.muscleCard}>
+          <View style={styles.weeklyHeader}>
+            <Text style={styles.cardTitle}>
+              Workout frequency
+            </Text>
+
+            <Ionicons
+              name="calendar-outline"
+              size={21}
+              color={colors.primary}
+            />
+          </View>
+
+          <Text style={styles.cardDescription}>
+            Your workout consistency throughout the month.
+          </Text>
+
+          {/* MONTH NAVIGATION */}
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginTop: 18,
+              marginBottom: 18,
+            }}
+          >
+            <Pressable
+              onPress={() => {
+                setCalendarMonth(
+                  new Date(
+                    calendarMonth.getFullYear(),
+                    calendarMonth.getMonth() - 1,
+                    1
+                  )
+                );
+                setSelectedDate(null);
+              }}
+              style={{ padding: 8 }}
+            >
+              <Ionicons
+                name="chevron-back"
+                size={22}
+                color={colors.text}
+              />
+            </Pressable>
+
+            <Text style={styles.cardTitle}>
+              {getMonthLabel(calendarMonth)}
+            </Text>
+
+            <Pressable
+              onPress={() => {
+                setCalendarMonth(
+                  new Date(
+                    calendarMonth.getFullYear(),
+                    calendarMonth.getMonth() + 1,
+                    1
+                  )
+                );
+                setSelectedDate(null);
+              }}
+              style={{ padding: 8 }}
+            >
+              <Ionicons
+                name="chevron-forward"
+                size={22}
+                color={colors.text}
+              />
+            </Pressable>
+          </View>
+
+          {/* WEEKDAY LABELS */}
+          <View
+            style={{
+              flexDirection: "row",
+              marginBottom: 10,
+            }}
+          >
+            {["M", "T", "W", "T", "F", "S", "S"].map(
+              (day, index) => (
+                <View
+                  key={index}
+                  style={{
+                    width: "14.2857%",
+                    alignItems: "center",
+                  }}
+                >
+                  <Text style={styles.weeklyDay}>
+                    {day}
+                  </Text>
+                </View>
+              )
+            )}
+          </View>
+
+          {/* CALENDAR GRID */}
+          <View
+            style={{
+              flexDirection: "row",
+              flexWrap: "wrap",
+            }}
+          >
+            {calendarDates.map((day, index) => {
+              if (day === null) {
+                return (
+                  <View
+                    key={`empty-${index}`}
+                    style={{
+                      width: "14.2857%",
+                      height: 46,
+                    }}
+                  />
+                );
+              }
+
+              const dateKey = [
+                calendarMonth.getFullYear(),
+                String(calendarMonth.getMonth() + 1).padStart(2, "0"),
+                String(day).padStart(2, "0"),
+              ].join("-");
+
+              const count = workoutCounts[dateKey] ?? 0;
+              const isSelected = selectedDate === dateKey;
+
+              return (
+                <View
+                  key={dateKey}
+                  style={{
+                    width: "14.2857%",
+                    height: 46,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Pressable
+                    onPress={() => setSelectedDate(dateKey)}
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 18,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor:
+                        count > 0
+                          ? colors.primary
+                          : "transparent",
+                      borderWidth: isSelected ? 2 : 0,
+                      borderColor: colors.text,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color:
+                          count > 0
+                            ? "#FFFFFF"
+                            : colors.text,
+                        fontSize: 13,
+                        fontWeight:
+                          count > 0 || isSelected
+                            ? "700"
+                            : "400",
+                      }}
+                    >
+                      {day}
+                    </Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+
+          {/* SELECTED DATE */}
+          <View
+            style={{
+              marginTop: 16,
+              padding: 12,
+              backgroundColor: colors.surface,
+              borderRadius: 12,
+            }}
+          >
+            <Text style={styles.cardDescription}>
+              {selectedDate
+                ? new Date(
+                    `${selectedDate}T12:00:00`
+                  ).toLocaleDateString("en-US", {
+                    weekday: "long",
+                    month: "long",
+                    day: "numeric",
+                  })
+                : "Select a date to view workout activity"}
+            </Text>
+
+            {selectedDate && (
+              <Text
+                style={{
+                  color: colors.text,
+                  fontSize: 15,
+                  fontWeight: "700",
+                  marginTop: 5,
+                }}
+              >
+                {selectedWorkoutCount}{" "}
+                {selectedWorkoutCount === 1
+                  ? "workout completed"
+                  : "workouts completed"}
+              </Text>
+            )}
+          </View>
+
+          {/* MONTHLY STATISTICS */}
+          <View style={styles.weeklyStatsRow}>
+            <View style={styles.weeklyStat}>
+              <Text style={styles.weeklyValue}>
+                {activeDays}
+              </Text>
+              <Text style={styles.weeklyLabel}>
+                Active days
+              </Text>
+            </View>
+
+            <View style={styles.weeklyStat}>
+              <Text style={styles.weeklyValue}>
+                {monthlyWorkouts}
+              </Text>
+              <Text style={styles.weeklyLabel}>
+                Workouts
+              </Text>
+            </View>
+          </View>
         </View>
       )}
 
