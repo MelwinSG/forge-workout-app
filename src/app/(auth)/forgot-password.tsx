@@ -70,8 +70,6 @@ export default function ForgotPassword() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView contentContainerStyle={styles.container}>
-        <Text style={styles.logo}>FORGE</Text>
-
         <Text style={styles.title}>Forgot Password?</Text>
 
         <Text style={styles.description}>
