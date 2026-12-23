@@ -1,7 +1,8 @@
 
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSegments } from "expo-router";
 import {
   StyleSheet,
   useWindowDimensions,
@@ -107,6 +108,10 @@ export default function ForgeIntro({
   );
 
   const t = useSharedValue(0);
+  const logoTransition = useSharedValue(0);
+  const segments = useSegments();
+
+const showLogo = segments[0] === "(auth)";
   const started = useRef(false);
   const [finished, setFinished] = useState(false);
 
@@ -114,6 +119,18 @@ export default function ForgeIntro({
     setFinished(true);
     onDone();
   }, [onDone]);
+  const isAuthScreen =
+  segments[0] === "(auth)" &&
+  (segments[1] === "login" || segments[1] === "register");
+
+useEffect(() => {
+  logoTransition.set(
+    withTiming(isAuthScreen ? 1 : 0, {
+      duration: 600,
+      easing: Easing.out(Easing.cubic),
+    })
+  );
+}, [segments.join("/"), logoTransition]);
 
   const start = useCallback(() => {
     if (started.current) return;
@@ -222,20 +239,17 @@ export default function ForgeIntro({
   }));
 
   // Final logo moves upward and shrinks
-  const finalLogo = useAnimatedStyle(() => {
-    const progress = at(
-      t.value,
-      [DURATION - 400, DURATION],
-      [0, 1]
-    );
+  // Logo shrinks ONLY on Login and Register
+const finalLogo = useAnimatedStyle(() => {
+  const progress = logoTransition.value;
 
-    return {
-      transform: [
-        { translateY: -height * 0.30 * progress },
-        { scale: 1 - 0.45 * progress },
-      ],
-    };
-  });
+  return {
+    transform: [
+      { translateY: -height * 0.30 * progress },
+      { scale: 1 - 0.45 * progress },
+    ],
+  };
+});
 
   const box = (l: {
     x: number;
@@ -249,7 +263,9 @@ export default function ForgeIntro({
     width: l.w * s,
     height: l.h * s,
   });
-
+if (finished && !showLogo) {
+  return null;
+}
   return (
     <Animated.View
       pointerEvents={finished ? "none" : "auto"}
