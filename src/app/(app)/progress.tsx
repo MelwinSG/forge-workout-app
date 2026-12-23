@@ -1,4 +1,3 @@
-
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
@@ -24,9 +23,10 @@ type WorkoutSession = {
     weight_kg: number | null;
     completed: boolean;
     exercises: {
-      primary_muscle: string;
-      secondary_muscles: string[] | null;
-    } | null;
+  name: string;
+  primary_muscle: string;
+  secondary_muscles: string[] | null;
+} | null;
   }[];
 };
 
@@ -358,8 +358,8 @@ export default function ProgressScreen() {
   const [muscleDistribution, setMuscleDistribution] =
   useState<MuscleDistributionItem[]>([]);
   const [workouts, setWorkouts] = useState<WorkoutSession[]>([]);
-const [calendarMonth, setCalendarMonth] = useState(new Date());
-const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [calendarMonth, setCalendarMonth] = useState(new Date());
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [stats, setStats] = useState(initialStats);
   const [weeklyStats, setWeeklyStats] = useState(initialWeeklyStats);
   const [loading, setLoading] = useState(true);
@@ -392,6 +392,7 @@ const [selectedDate, setSelectedDate] = useState<string | null>(null);
     weight_kg,
     completed,
     exercises (
+      name,
       primary_muscle,
       secondary_muscles
     )
@@ -1183,7 +1184,10 @@ muscleFill: {
         />
       </Pressable>
 
-      <Pressable style={styles.feature}>
+      <Pressable
+  style={styles.feature}
+  onPress={() => router.push("/(app)/personal-records")}
+>
         <View style={styles.featureIcon}>
           <Ionicons
             name="trophy-outline"
