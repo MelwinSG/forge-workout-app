@@ -1,4 +1,3 @@
-
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -149,6 +148,10 @@ export default function WorkoutScreen() {
   const styles = useThemedStyles(makeStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
 
+  // Workout elapsed clock
+  const [workoutStartedAt] = useState(() => Date.now());
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
   const [session, setSession] = useState<Session | null>(null);
   const [sets, setSets] = useState<SetData[]>([]);
   const [loading, setLoading] = useState(true);
@@ -184,6 +187,19 @@ export default function WorkoutScreen() {
         setLoading(false);
       });
   }, [id]);
+
+  // Live workout elapsed clock
+  useEffect(() => {
+    if (session?.status === "completed") return;
+
+    const interval = setInterval(() => {
+      setElapsedSeconds(
+        Math.floor((Date.now() - workoutStartedAt) / 1000)
+      );
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [session?.status, workoutStartedAt]);
 
   // Rest timer countdown
   useEffect(() => {
@@ -236,6 +252,22 @@ export default function WorkoutScreen() {
 
     return `${String(minutes).padStart(2, "0")}:${String(
       remainingSeconds
+    ).padStart(2, "0")}`;
+  }
+
+  function formatDuration(totalSeconds: number) {
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+
+    if (hours > 0) {
+      return `${String(hours).padStart(2, "0")}:${String(
+        minutes
+      ).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+    }
+
+    return `${String(minutes).padStart(2, "0")}:${String(
+      seconds
     ).padStart(2, "0")}`;
   }
 
@@ -306,7 +338,6 @@ export default function WorkoutScreen() {
       setRestRemaining(restDuration);
       setShowRestTimer(true);
 
-      // Start the countdown after resetting the timer.
       setTimeout(() => {
         setRestRunning(true);
       }, 0);
@@ -367,6 +398,23 @@ export default function WorkoutScreen() {
     setBusy(true);
     setRestRunning(false);
 
+    const completedSets = sets.filter((s) => s.completed).length;
+    const totalSets = sets.length;
+
+    const exerciseCount = new Set(
+      sets.map((s) => s.exercise_id)
+    ).size;
+
+    const durationSeconds = Math.max(
+      0,
+      Math.floor((Date.now() - workoutStartedAt) / 1000)
+    );
+
+    const workoutName =
+      session?.custom_workouts?.name ??
+      session?.plan_days?.name ??
+      "Workout";
+
     const { error } = await supabase
       .from("workout_sessions")
       .update({
@@ -382,7 +430,16 @@ export default function WorkoutScreen() {
       return;
     }
 
-    router.replace("/");
+    router.replace({
+      pathname: "/workout/completed",
+      params: {
+        workoutName,
+        completedSets: String(completedSets),
+        totalSets: String(totalSets),
+        exerciseCount: String(exerciseCount),
+        durationSeconds: String(durationSeconds),
+      },
+    });
   }
 
   function finish() {
@@ -480,6 +537,20 @@ export default function WorkoutScreen() {
             session.plan_days?.name ??
             "Workout"}
         </Text>
+
+        {!isDone && (
+          <View style={styles.durationRow}>
+            <Ionicons
+              name="time-outline"
+              size={17}
+              color={colors.primary}
+            />
+            <Text style={styles.durationText}>
+              {formatDuration(elapsedSeconds)}
+            </Text>
+            <Text style={styles.durationLabel}>ELAPSED TIME</Text>
+          </View>
+        )}
 
         <Text style={styles.progress}>
           {isDone ? "Completed ✅  " : ""}
@@ -693,6 +764,28 @@ const makeStyles = (colors: Colors) =>
       color: colors.text,
       fontSize: 24,
       fontWeight: "bold",
+    },
+
+    durationRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 7,
+      marginTop: 8,
+      marginBottom: 4,
+    },
+
+    durationText: {
+      color: colors.primary,
+      fontSize: 18,
+      fontWeight: "bold",
+      fontVariant: ["tabular-nums"],
+    },
+
+    durationLabel: {
+      color: colors.muted,
+      fontSize: 10,
+      fontWeight: "bold",
+      letterSpacing: 1,
     },
 
     progress: {

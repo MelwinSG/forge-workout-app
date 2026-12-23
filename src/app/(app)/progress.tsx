@@ -1,6 +1,7 @@
-
+import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -137,6 +138,7 @@ export default function ProgressScreen() {
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Your overview</Text>
+
         <Text style={styles.cardDescription}>
           Your training statistics will appear here as
           you complete workouts.
@@ -169,7 +171,11 @@ export default function ProgressScreen() {
 
       <Text style={styles.sectionTitle}>Explore progress</Text>
 
-      <View style={styles.feature}>
+      {/* Muscle development */}
+      <Pressable
+        style={styles.feature}
+        onPress={() => {}}
+      >
         <View style={styles.featureIcon}>
           <Ionicons
             name="body-outline"
@@ -177,15 +183,29 @@ export default function ProgressScreen() {
             color={colors.primary}
           />
         </View>
+
         <View style={styles.featureText}>
-          <Text style={styles.featureTitle}>Muscle development</Text>
+          <Text style={styles.featureTitle}>
+            Muscle development
+          </Text>
+
           <Text style={styles.featureSubtitle}>
             Visualise your muscle training history
           </Text>
         </View>
-      </View>
 
-      <View style={styles.feature}>
+        <Ionicons
+          name="chevron-forward"
+          size={18}
+          color={colors.muted}
+        />
+      </Pressable>
+
+      {/* Personal records */}
+      <Pressable
+        style={styles.feature}
+        onPress={() => {}}
+      >
         <View style={styles.featureIcon}>
           <Ionicons
             name="trophy-outline"
@@ -193,15 +213,29 @@ export default function ProgressScreen() {
             color={colors.secondary}
           />
         </View>
+
         <View style={styles.featureText}>
-          <Text style={styles.featureTitle}>Personal records</Text>
+          <Text style={styles.featureTitle}>
+            Personal records
+          </Text>
+
           <Text style={styles.featureSubtitle}>
             Keep track of your achievements
           </Text>
         </View>
-      </View>
 
-      <View style={styles.feature}>
+        <Ionicons
+          name="chevron-forward"
+          size={18}
+          color={colors.muted}
+        />
+      </Pressable>
+
+      {/* Training history */}
+      <Pressable
+        style={styles.feature}
+        onPress={() => router.push("/workout-history")}
+      >
         <View style={styles.featureIcon}>
           <Ionicons
             name="calendar-outline"
@@ -209,13 +243,23 @@ export default function ProgressScreen() {
             color={colors.primary}
           />
         </View>
+
         <View style={styles.featureText}>
-          <Text style={styles.featureTitle}>Training history</Text>
+          <Text style={styles.featureTitle}>
+            Training history
+          </Text>
+
           <Text style={styles.featureSubtitle}>
             Review your previous sessions
           </Text>
         </View>
-      </View>
+
+        <Ionicons
+          name="chevron-forward"
+          size={18}
+          color={colors.muted}
+        />
+      </Pressable>
     </ScrollView>
   );
 }
