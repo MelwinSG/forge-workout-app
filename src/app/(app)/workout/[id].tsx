@@ -31,11 +31,12 @@ type SetData = {
   weight_kg: number;
   completed: boolean;
   exercises: {
-    id: string;
-    name: string;
-    primary_muscle: MuscleGroup;
-    equipment: string;
-  } | null;
+  id: string;
+  name: string;
+  primary_muscle: MuscleGroup;
+  secondary_muscles: MuscleGroup[] | null;
+  equipment: string;
+} | null;
 };
 
 type Session = {
@@ -169,7 +170,7 @@ export default function WorkoutScreen() {
     supabase
       .from("workout_sessions")
       .select(
-        "*, plan_days(name), custom_workouts(name), set_logs(*, exercises(id, name, primary_muscle, equipment))"
+        "*, plan_days(name), custom_workouts(name), set_logs(*, exercises(id, name, primary_muscle, secondary_muscles, equipment))"
       )
       .eq("id", id)
       .maybeSingle()
@@ -395,52 +396,53 @@ export default function WorkoutScreen() {
 
   // Finish workout
   async function finishNow() {
-    setBusy(true);
-    setRestRunning(false);
+  setBusy(true);
+  setRestRunning(false);
 
-    const completedSets = sets.filter((s) => s.completed).length;
-    const totalSets = sets.length;
+  const completedSets = sets.filter((s) => s.completed).length;
+  const totalSets = sets.length;
 
-    const exerciseCount = new Set(
-      sets.map((s) => s.exercise_id)
-    ).size;
+  const exerciseCount = new Set(
+    sets.map((s) => s.exercise_id)
+  ).size;
 
-    const durationSeconds = Math.max(
-      0,
-      Math.floor((Date.now() - workoutStartedAt) / 1000)
-    );
+  const durationSeconds = Math.max(
+    0,
+    Math.floor((Date.now() - workoutStartedAt) / 1000)
+  );
 
-    const workoutName =
-      session?.custom_workouts?.name ??
-      session?.plan_days?.name ??
-      "Workout";
+  const workoutName =
+    session?.custom_workouts?.name ??
+    session?.plan_days?.name ??
+    "Workout";
 
-    const { error } = await supabase
-      .from("workout_sessions")
-      .update({
-        status: "completed",
-        completed_at: new Date().toISOString(),
-      })
-      .eq("id", id);
+  const { error } = await supabase
+    .from("workout_sessions")
+    .update({
+      status: "completed",
+      completed_at: new Date().toISOString(),
+    })
+    .eq("id", id);
 
-    setBusy(false);
+  setBusy(false);
 
-    if (error) {
-      Alert.alert("Could not finish", error.message);
-      return;
-    }
-
-    router.replace({
-      pathname: "/workout/completed",
-      params: {
-        workoutName,
-        completedSets: String(completedSets),
-        totalSets: String(totalSets),
-        exerciseCount: String(exerciseCount),
-        durationSeconds: String(durationSeconds),
-      },
-    });
+  if (error) {
+    Alert.alert("Could not finish", error.message);
+    return;
   }
+
+  router.replace({
+    pathname: "/workout/completed",
+    params: {
+      sessionId: id,
+      workoutName,
+      completedSets: String(completedSets),
+      totalSets: String(totalSets),
+      exerciseCount: String(exerciseCount),
+      durationSeconds: String(durationSeconds),
+    },
+  });
+}
 
   function finish() {
     const done = sets.filter((s) => s.completed).length;
