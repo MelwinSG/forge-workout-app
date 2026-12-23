@@ -1,3 +1,4 @@
+
 import { Link, Href } from "expo-router";
 import { useState } from "react";
 import {
@@ -57,6 +58,7 @@ type Props = {
   footerHref: Href;
   showForgotPassword?: boolean;
   onResendVerification?: (email: string) => Promise<SubmitResult>;
+  topSpacing?: number;
 };
 
 export default function AuthForm({
@@ -68,6 +70,7 @@ export default function AuthForm({
   footerHref,
   showForgotPassword = false,
   onResendVerification,
+  topSpacing = 24,
 }: Props) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -110,8 +113,9 @@ export default function AuthForm({
       const result = await onSubmit(cleanEmail, password);
 
       if (result?.error) {
-  setError(getFriendlyAuthError(result.error));
-}
+        setError(getFriendlyAuthError(result.error));
+      }
+
       if (result?.success) setSuccess(result.success);
     } catch {
       setError("Something went wrong. Please try again.");
@@ -146,8 +150,9 @@ export default function AuthForm({
       const result = await onResendVerification(cleanEmail);
 
       if (result?.error) {
-  setError(getFriendlyAuthError(result.error));
-}
+        setError(getFriendlyAuthError(result.error));
+      }
+
       if (result?.success) setSuccess(result.success);
     } catch {
       setError("Unable to resend email. Please try again.");
@@ -162,11 +167,12 @@ export default function AuthForm({
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[
+          styles.container,
+          { paddingTop: topSpacing },
+        ]}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.logo}>FORGE</Text>
-
         <Text style={styles.title}>{title}</Text>
 
         <TextInput
@@ -219,7 +225,6 @@ export default function AuthForm({
         )}
 
         {error && <Text style={styles.error}>{error}</Text>}
-
         {success && <Text style={styles.success}>{success}</Text>}
 
         <Pressable
@@ -266,13 +271,8 @@ const makeStyles = (colors: Colors) =>
     container: {
       flexGrow: 1,
       justifyContent: "center",
-      padding: 24,
-    },
-    logo: {
-      color: colors.primary,
-      fontSize: 44,
-      fontWeight: "bold",
-      textAlign: "center",
+      paddingHorizontal: 24,
+      paddingBottom: 24,
     },
     title: {
       color: colors.text,

@@ -23,7 +23,7 @@ export default function RootLayout() {
       <AuthProvider>
         <View style={{ flex: 1 }}>
           <RootNavigator />
-          {showIntro && <ForgeIntro onDone={hideIntro} />}
+          <ForgeIntro onDone={hideIntro} />
         </View>
       </AuthProvider>
     </ThemeProvider>
