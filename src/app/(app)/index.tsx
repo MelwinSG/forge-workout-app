@@ -1,10 +1,10 @@
-
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -13,11 +13,7 @@ import {
   View,
 } from "react-native";
 
-import {
-  Colors,
-  useTheme,
-  useThemedStyles,
-} from "../../constants/theme";
+import { Colors, useTheme, useThemedStyles } from "../../constants/theme";
 
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
@@ -73,9 +69,7 @@ export default function Home() {
         const [activeResult, weekResult] = await Promise.all([
           supabase
             .from("workout_sessions")
-            .select(
-              "id, started_at, completed_at, status, plan_days(name)"
-            )
+            .select("id, started_at, completed_at, status, plan_days(name)")
             .eq("user_id", session.user.id)
             .eq("status", "in_progress")
             .order("started_at", { ascending: false })
@@ -84,9 +78,7 @@ export default function Home() {
 
           supabase
             .from("workout_sessions")
-            .select(
-              "id, started_at, completed_at, status, plan_days(name)"
-            )
+            .select("id, started_at, completed_at, status, plan_days(name)")
             .eq("user_id", session.user.id)
             .gte("started_at", weekStartIso)
             .eq("status", "completed")
@@ -99,16 +91,12 @@ export default function Home() {
           setLoadError(
             activeResult.error?.message ??
               weekResult.error?.message ??
-              "Could not load dashboard."
+              "Could not load dashboard.",
           );
         } else {
-          setActive(
-            activeResult.data as unknown as WorkoutRow | null
-          );
+          setActive(activeResult.data as unknown as WorkoutRow | null);
 
-          setWeekWorkouts(
-            (weekResult.data ?? []) as unknown as WorkoutRow[]
-          );
+          setWeekWorkouts((weekResult.data ?? []) as unknown as WorkoutRow[]);
         }
 
         setLoading(false);
@@ -119,7 +107,7 @@ export default function Home() {
       return () => {
         mounted = false;
       };
-    }, [session, weekStartIso])
+    }, [session, weekStartIso]),
   );
 
   const dailyCounts = useMemo(() => {
@@ -143,46 +131,31 @@ export default function Home() {
     return "Good evening";
   }, []);
 
-  const firstName =
-    profile?.display_name?.trim().split(/\s+/)[0] || "there";
+  const firstName = profile?.display_name?.trim().split(/\s+/)[0] || "there";
 
   const totalThisWeek = weekWorkouts.length;
   const weeklyGoal = 3;
 
-  const weeklyProgress = Math.min(
-    totalThisWeek / weeklyGoal,
-    1
-  );
+  const weeklyProgress = Math.min(totalThisWeek / weeklyGoal, 1);
 
-  const weeklyProgressPercent = Math.round(
-    weeklyProgress * 100
-  );
+  const weeklyProgressPercent = Math.round(weeklyProgress * 100);
 
-  const activeMilliseconds = weekWorkouts.reduce(
-    (total, workout) => {
-      if (!workout.completed_at) return total;
+  const activeMilliseconds = weekWorkouts.reduce((total, workout) => {
+    if (!workout.completed_at) return total;
 
-      const duration =
-        new Date(workout.completed_at).getTime() -
-        new Date(workout.started_at).getTime();
+    const duration =
+      new Date(workout.completed_at).getTime() -
+      new Date(workout.started_at).getTime();
 
-      return total + (duration > 0 ? duration : 0);
-    },
-    0
-  );
+    return total + (duration > 0 ? duration : 0);
+  }, 0);
 
-  const totalHours = Math.floor(
-    activeMilliseconds / 3600000
-  );
+  const totalHours = Math.floor(activeMilliseconds / 3600000);
 
-  const totalMinutes = Math.floor(
-    (activeMilliseconds % 3600000) / 60000
-  );
+  const totalMinutes = Math.floor((activeMilliseconds % 3600000) / 60000);
 
   const durationLabel =
-    totalHours > 0
-      ? `${totalHours}h ${totalMinutes}m`
-      : `${totalMinutes}m`;
+    totalHours > 0 ? `${totalHours}h ${totalMinutes}m` : `${totalMinutes}m`;
 
   function openWorkout() {
     if (active) {
@@ -206,26 +179,21 @@ export default function Home() {
       <View style={styles.topBar}>
         <View style={styles.brand}>
           <View style={styles.brandMark}>
-            <Ionicons
-              name="flame"
-              size={20}
-              color={colors.primary}
+            <Image
+              source={require("../../../assets/images/logo/icon.png")}
+              style={styles.brandLogo}
+              resizeMode="contain"
             />
           </View>
 
           <View>
             <Text style={styles.brandName}>FORGE</Text>
-            <Text style={styles.brandCaption}>
-              TRAINING SYSTEM
-            </Text>
+            <Text style={styles.brandCaption}>TRAINING SYSTEM</Text>
           </View>
         </View>
 
         <View style={styles.topActions}>
-          <Pressable
-            style={styles.iconButton}
-            onPress={toggleTheme}
-          >
+          <Pressable style={styles.iconButton} onPress={toggleTheme}>
             <Ionicons
               name={isDark ? "sunny-outline" : "moon-outline"}
               size={20}
@@ -287,38 +255,26 @@ export default function Home() {
               onPress={() => {
                 setProfileMenuVisible(false);
 
-                Alert.alert(
-                  "Logout",
-                  "Are you sure you want to logout?",
-                  [
-                    {
-                      text: "Cancel",
-                      style: "cancel",
-                    },
-                    {
-                      text: "Logout",
-                      style: "destructive",
-                      onPress: async () => {
-                        const { error } =
-                          await supabase.auth.signOut();
+                Alert.alert("Logout", "Are you sure you want to logout?", [
+                  {
+                    text: "Cancel",
+                    style: "cancel",
+                  },
+                  {
+                    text: "Logout",
+                    style: "destructive",
+                    onPress: async () => {
+                      const { error } = await supabase.auth.signOut();
 
-                        if (error) {
-                          Alert.alert(
-                            "Logout failed",
-                            error.message
-                          );
-                        }
-                      },
+                      if (error) {
+                        Alert.alert("Logout failed", error.message);
+                      }
                     },
-                  ]
-                );
+                  },
+                ]);
               }}
             >
-              <Ionicons
-                name="log-out-outline"
-                size={20}
-                color={colors.error}
-              />
+              <Ionicons name="log-out-outline" size={20} color={colors.error} />
 
               <Text style={styles.logoutText}>Logout</Text>
             </Pressable>
@@ -329,15 +285,11 @@ export default function Home() {
       {/* WELCOME */}
 
       <View style={styles.welcomeSection}>
-        <Text style={styles.welcomeEyebrow}>
-          YOUR JOURNEY CONTINUES
-        </Text>
+        <Text style={styles.welcomeEyebrow}>YOUR JOURNEY CONTINUES</Text>
 
         <Text style={styles.welcomeTitle}>
           {greeting},{"\n"}
-          <Text style={styles.welcomeName}>
-            {firstName}.
-          </Text>
+          <Text style={styles.welcomeName}>{firstName}.</Text>
         </Text>
 
         <Text style={styles.welcomeSubtitle}>
@@ -383,7 +335,7 @@ export default function Home() {
         <View style={styles.heroMain}>
           <Text style={styles.heroTitle}>
             {active
-              ? active.plan_days?.name ?? "Your workout"
+              ? (active.plan_days?.name ?? "Your workout")
               : "Ready to\nget stronger?"}
           </Text>
 
@@ -394,19 +346,12 @@ export default function Home() {
           </Text>
         </View>
 
-        <Pressable
-          style={styles.heroButton}
-          onPress={openWorkout}
-        >
+        <Pressable style={styles.heroButton} onPress={openWorkout}>
           <Text style={styles.heroButtonText}>
             {active ? "CONTINUE WORKOUT" : "EXPLORE WORKOUTS"}
           </Text>
 
-          <Ionicons
-            name="arrow-forward"
-            size={19}
-            color={colors.onPrimary}
-          />
+          <Ionicons name="arrow-forward" size={19} color={colors.onPrimary} />
         </Pressable>
 
         <View style={styles.heroBottom}>
@@ -422,50 +367,32 @@ export default function Home() {
 
       <View style={styles.sectionHeader}>
         <View>
-          <Text style={styles.sectionEyebrow}>
-            KEEP MOVING
-          </Text>
+          <Text style={styles.sectionEyebrow}>KEEP MOVING</Text>
 
-          <Text style={styles.sectionTitle}>
-            Your progress
-          </Text>
+          <Text style={styles.sectionTitle}>Your progress</Text>
         </View>
 
         <View style={styles.progressIcon}>
-          <Ionicons
-            name="trending-up"
-            size={19}
-            color={colors.primary}
-          />
+          <Ionicons name="trending-up" size={19} color={colors.primary} />
         </View>
       </View>
 
       <View style={styles.progressCard}>
         <View style={styles.progressTop}>
           <View>
-            <Text style={styles.progressLabel}>
-              WEEKLY TRAINING GOAL
-            </Text>
+            <Text style={styles.progressLabel}>WEEKLY TRAINING GOAL</Text>
 
             <Text style={styles.progressNumber}>
               {totalThisWeek}
-              <Text style={styles.progressTarget}>
-                {" "}/ {weeklyGoal}
-              </Text>
+              <Text style={styles.progressTarget}> / {weeklyGoal}</Text>
             </Text>
 
-            <Text style={styles.progressCaption}>
-              Completed sessions
-            </Text>
+            <Text style={styles.progressCaption}>Completed sessions</Text>
           </View>
 
           <View style={styles.progressCircle}>
-            <Text style={styles.progressPercent}>
-              {weeklyProgressPercent}%
-            </Text>
-            <Text style={styles.progressCircleLabel}>
-              COMPLETE
-            </Text>
+            <Text style={styles.progressPercent}>{weeklyProgressPercent}%</Text>
+            <Text style={styles.progressCircleLabel}>COMPLETE</Text>
           </View>
         </View>
 
@@ -482,9 +409,7 @@ export default function Home() {
           {totalThisWeek >= weeklyGoal
             ? "Weekly target reached. Keep building consistency."
             : `${weeklyGoal - totalThisWeek} more ${
-                weeklyGoal - totalThisWeek === 1
-                  ? "session"
-                  : "sessions"
+                weeklyGoal - totalThisWeek === 1 ? "session" : "sessions"
               } to reach your weekly target.`}
         </Text>
       </View>
@@ -494,38 +419,22 @@ export default function Home() {
       <View style={styles.statsGrid}>
         <View style={styles.statCard}>
           <View style={styles.statIcon}>
-            <Ionicons
-              name="fitness-outline"
-              size={19}
-              color={colors.primary}
-            />
+            <Ionicons name="fitness-outline" size={19} color={colors.primary} />
           </View>
 
-          <Text style={styles.statValue}>
-            {loading ? "—" : totalThisWeek}
-          </Text>
+          <Text style={styles.statValue}>{loading ? "—" : totalThisWeek}</Text>
 
-          <Text style={styles.statLabel}>
-            WORKOUTS
-          </Text>
+          <Text style={styles.statLabel}>WORKOUTS</Text>
         </View>
 
         <View style={styles.statCard}>
           <View style={styles.statIcon}>
-            <Ionicons
-              name="time-outline"
-              size={19}
-              color={colors.secondary}
-            />
+            <Ionicons name="time-outline" size={19} color={colors.secondary} />
           </View>
 
-          <Text style={styles.statValue}>
-            {loading ? "—" : durationLabel}
-          </Text>
+          <Text style={styles.statValue}>{loading ? "—" : durationLabel}</Text>
 
-          <Text style={styles.statLabel}>
-            TRAINING TIME
-          </Text>
+          <Text style={styles.statLabel}>TRAINING TIME</Text>
         </View>
       </View>
 
@@ -533,13 +442,9 @@ export default function Home() {
 
       <View style={styles.sectionHeader}>
         <View>
-          <Text style={styles.sectionEyebrow}>
-            YOUR CONSISTENCY
-          </Text>
+          <Text style={styles.sectionEyebrow}>YOUR CONSISTENCY</Text>
 
-          <Text style={styles.sectionTitle}>
-            Weekly activity
-          </Text>
+          <Text style={styles.sectionTitle}>Weekly activity</Text>
         </View>
 
         <Text style={styles.weekLabel}>MON — SUN</Text>
@@ -549,16 +454,12 @@ export default function Home() {
         {loading ? (
           <View style={styles.activityLoading}>
             <ActivityIndicator color={colors.primary} />
-            <Text style={styles.mutedText}>
-              Loading activity...
-            </Text>
+            <Text style={styles.mutedText}>Loading activity...</Text>
           </View>
         ) : (
           <>
             <View style={styles.activitySummary}>
-              <Text style={styles.activitySummaryNumber}>
-                {totalThisWeek}
-              </Text>
+              <Text style={styles.activitySummaryNumber}>{totalThisWeek}</Text>
 
               <Text style={styles.activitySummaryText}>
                 completed sessions this week
@@ -577,9 +478,7 @@ export default function Home() {
                           styles.bar,
                           {
                             height:
-                              count > 0
-                                ? Math.min(55, 18 + count * 12)
-                                : 5,
+                              count > 0 ? Math.min(55, 18 + count * 12) : 5,
                           },
                           count > 0 && styles.barActive,
                         ]}
@@ -606,13 +505,9 @@ export default function Home() {
 
       <View style={styles.sectionHeader}>
         <View>
-          <Text style={styles.sectionEyebrow}>
-            DISCOVER MORE
-          </Text>
+          <Text style={styles.sectionEyebrow}>DISCOVER MORE</Text>
 
-          <Text style={styles.sectionTitle}>
-            Explore FORGE
-          </Text>
+          <Text style={styles.sectionTitle}>Explore FORGE</Text>
         </View>
       </View>
 
@@ -630,20 +525,14 @@ export default function Home() {
           </View>
 
           <View style={styles.exploreCopy}>
-            <Text style={styles.exploreTitle}>
-              Workout plans
-            </Text>
+            <Text style={styles.exploreTitle}>Workout plans</Text>
 
             <Text style={styles.exploreSubtitle}>
               Find your training routine
             </Text>
           </View>
 
-          <Ionicons
-            name="arrow-forward"
-            size={19}
-            color={colors.muted}
-          />
+          <Ionicons name="arrow-forward" size={19} color={colors.muted} />
         </Pressable>
 
         <Pressable
@@ -651,28 +540,18 @@ export default function Home() {
           onPress={() => router.push("/exercises")}
         >
           <View style={styles.exploreIcon}>
-            <Ionicons
-              name="body-outline"
-              size={22}
-              color={colors.primary}
-            />
+            <Ionicons name="body-outline" size={22} color={colors.primary} />
           </View>
 
           <View style={styles.exploreCopy}>
-            <Text style={styles.exploreTitle}>
-              Exercise library
-            </Text>
+            <Text style={styles.exploreTitle}>Exercise library</Text>
 
             <Text style={styles.exploreSubtitle}>
               Discover movements and exercises
             </Text>
           </View>
 
-          <Ionicons
-            name="arrow-forward"
-            size={19}
-            color={colors.muted}
-          />
+          <Ionicons name="arrow-forward" size={19} color={colors.muted} />
         </Pressable>
       </View>
 
@@ -683,9 +562,7 @@ export default function Home() {
 
         <Text style={styles.footerBrand}>FORGE</Text>
 
-        <Text style={styles.footerText}>
-          BECOME STRONGER THAN YESTERDAY.
-        </Text>
+        <Text style={styles.footerText}>BECOME STRONGER THAN YESTERDAY.</Text>
       </View>
     </ScrollView>
   );
@@ -696,6 +573,11 @@ const makeStyles = (colors: Colors) =>
     screen: {
       flex: 1,
       backgroundColor: colors.background,
+    },
+
+    brandLogo: {
+      width: 30,
+      height: 30,
     },
 
     content: {

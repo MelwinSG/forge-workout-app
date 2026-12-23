@@ -246,7 +246,7 @@ const finalLogo = useAnimatedStyle(() => {
   return {
     transform: [
       { translateY: -height * 0.30 * progress },
-      { scale: 1 - 0.45 * progress },
+      { scale: 1 - 0.35 * progress },
     ],
   };
 });

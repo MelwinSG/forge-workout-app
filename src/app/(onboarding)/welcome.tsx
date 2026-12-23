@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -43,9 +44,7 @@ export default function Welcome() {
   const [busy, setBusy] = useState(false);
   const [draftLoaded, setDraftLoaded] = useState(false);
 
-  const draftKey = session
-    ? `forge_onboarding_draft_${session.user.id}`
-    : null;
+  const draftKey = session ? `forge_onboarding_draft_${session.user.id}` : null;
 
   useEffect(() => {
     if (!draftKey) return;
@@ -97,17 +96,7 @@ export default function Welcome() {
     AsyncStorage.setItem(draftKey, JSON.stringify(draft)).catch((error) => {
       console.error("Unable to save onboarding draft:", error);
     });
-  }, [
-    draftKey,
-    draftLoaded,
-    name,
-    age,
-    height,
-    weight,
-    level,
-    goals,
-    places,
-  ]);
+  }, [draftKey, draftLoaded, name, age, height, weight, level, goals, places]);
 
   async function save() {
     setError(null);
@@ -197,7 +186,7 @@ export default function Welcome() {
       setError(
         saveException instanceof Error
           ? saveException.message
-          : "Something went wrong. Please try again."
+          : "Something went wrong. Please try again.",
       );
     } finally {
       setBusy(false);
@@ -213,7 +202,11 @@ export default function Welcome() {
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.logo}>FORGE</Text>
+        <Image
+          source={require("../../../assets/images/logo/transparent.png")}
+          style={styles.logo}
+          resizeMode="contain"
+        />
         <Text style={styles.title}>Tell us about you</Text>
         <Text style={styles.sub}>
           This helps us build workouts that fit you.
@@ -323,10 +316,10 @@ const makeStyles = (colors: Colors) =>
       paddingTop: 60,
     },
     logo: {
-      color: colors.primary,
-      fontSize: 40,
-      fontWeight: "bold",
-      textAlign: "center",
+      width: 150,
+      height: 100,
+      alignSelf: "center",
+      marginBottom: 4,
     },
     title: {
       color: colors.text,
