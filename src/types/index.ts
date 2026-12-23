@@ -23,6 +23,7 @@ export type Profile = {
   experience_level: "beginner" | "intermediate" | "advanced" | null;
   goals: ("lose_fat" | "build_muscle" | "get_stronger" | "stay_fit")[] | null;
   training_locations: ("gym" | "home")[] | null;
+  created_at: string;
 };
 
 export type PlanExerciseRow = {

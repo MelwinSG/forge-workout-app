@@ -106,10 +106,13 @@ export default function AppLayout() {
         }}
       />
 
+      
       {/* Existing routes retained, but hidden from navigation */}
       <Tabs.Screen name="plans" options={{ href: null }} />
       <Tabs.Screen name="exercises" options={{ href: null }} />
       <Tabs.Screen name="workout" options={{ href: null }} />
+      <Tabs.Screen name="edit-profile" options={{ href: null }} />
+      <Tabs.Screen name="account-settings" options={{ href: null }} />
     </Tabs>
   );
 }

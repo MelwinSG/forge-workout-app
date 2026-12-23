@@ -1,3 +1,4 @@
+
 import { Session } from "@supabase/supabase-js";
 import {
   createContext,
@@ -17,6 +18,7 @@ type AuthContextType = {
   profileComplete: boolean;
   profileError: string | null;
   refreshProfile: () => Promise<void>;
+  signOut: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType>({
@@ -26,6 +28,7 @@ const AuthContext = createContext<AuthContextType>({
   profileComplete: false,
   profileError: null,
   refreshProfile: async () => {},
+  signOut: async () => {},
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -38,7 +41,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const userId = session?.user.id ?? null;
 
-  // Handle authentication and session persistence
   useEffect(() => {
     let mounted = true;
     let authEventReceived = false;
@@ -84,9 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Load the authenticated user's profile
   const loadProfile = useCallback(async () => {
-    // Defer state updates until after the effect has yielded.
     await Promise.resolve();
 
     if (!userId) {
@@ -106,9 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq("id", userId)
         .maybeSingle();
 
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       setProfile((data as Profile) ?? null);
     } catch (error) {
@@ -126,7 +124,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [userId]);
 
   useEffect(() => {
-    // Schedule profile loading after the effect has completed.
     const timeout = setTimeout(() => {
       void loadProfile();
     }, 0);
@@ -134,16 +131,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timeout);
   }, [loadProfile]);
 
-  // Check whether onboarding is complete
+  const signOut = useCallback(async () => {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      throw error;
+    }
+  }, []);
+
   const profileComplete = Boolean(
-  profile?.display_name?.trim() &&
-  profile?.age &&
-  profile?.height_cm &&
-  profile?.weight_kg &&
-  profile?.experience_level &&
-  profile?.goals?.length &&
-  profile?.training_locations?.length
-);
+    profile?.display_name?.trim() &&
+    profile?.age &&
+    profile?.height_cm &&
+    profile?.weight_kg &&
+    profile?.experience_level &&
+    profile?.goals?.length &&
+    profile?.training_locations?.length
+  );
 
   const loading = sessionLoading || (!!userId && profileLoading);
 
@@ -156,6 +160,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profileComplete,
         profileError,
         refreshProfile: loadProfile,
+        signOut,
       }}
     >
       {children}

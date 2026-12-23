@@ -1,7 +1,8 @@
 
-import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,8 +11,11 @@ import {
 } from "react-native";
 
 import { useTheme } from "../../constants/theme";
+import { useAuth } from "../../lib/auth";
 
 export default function ProfileScreen() {
+  const { profile, session, loading, profileError } = useAuth();
+
   const {
     colors,
     isDark,
@@ -152,6 +156,24 @@ export default function ProfileScreen() {
     },
   });
 
+  if (loading) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.background,
+          justifyContent: "center",
+          alignItems: "center",
+        }}
+      >
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={{ color: colors.muted, marginTop: 12 }}>
+          Loading your profile...
+        </Text>
+      </View>
+    );
+  }
+
   const options = [
     {
       title: "Achievements",
@@ -164,10 +186,15 @@ export default function ProfileScreen() {
       icon: "barbell-outline" as const,
     },
     {
-      title: "Account settings",
-      subtitle: "Manage your personal information",
-      icon: "settings-outline" as const,
+      title: "Edit profile",
+      subtitle: "Update your personal information and goals",
+      icon: "create-outline" as const,
     },
+    {
+  title: "Account settings",
+  subtitle: "Manage your account and security",
+  icon: "settings-outline" as const,
+},
   ];
 
   return (
@@ -184,20 +211,43 @@ export default function ProfileScreen() {
         Your journey. Your achievements. Your identity.
       </Text>
 
+      {profileError && (
+        <View
+          style={{
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+            borderWidth: 1,
+            borderRadius: 12,
+            padding: 14,
+            marginTop: 16,
+          }}
+        >
+          <Text style={{ color: colors.primary, fontWeight: "700" }}>
+            Unable to load profile
+          </Text>
+          <Text style={{ color: colors.muted, marginTop: 5 }}>
+            {profileError}
+          </Text>
+        </View>
+      )}
+
       <View style={styles.identity}>
         <View style={styles.avatar}>
-          <Ionicons
-            name="person"
-            size={36}
-            color={colors.primary}
-          />
+          <Ionicons name="person" size={36} color={colors.primary} />
         </View>
 
-        <Text style={styles.name}>FORGE MEMBER</Text>
-        <Text style={styles.username}>Your username</Text>
+        <Text style={styles.name}>
+          {profile?.display_name || "FORGE MEMBER"}
+        </Text>
+
+        <Text style={styles.username}>
+          {session?.user.email || "Email unavailable"}
+        </Text>
 
         <View style={styles.rank}>
-          <Text style={styles.rankText}>RANK E • BEGINNER</Text>
+          <Text style={styles.rankText}>
+            RANK E • {(profile?.experience_level || "BEGINNER").toUpperCase()}
+          </Text>
         </View>
 
         <View style={styles.stats}>
@@ -225,6 +275,13 @@ export default function ProfileScreen() {
           key={option.title}
           style={styles.option}
           activeOpacity={0.8}
+          onPress={() => {
+  if (option.title === "Edit profile") {
+    router.push("/(app)/edit-profile");
+  } else if (option.title === "Account settings") {
+    router.push("/(app)/account-settings");
+  }
+}}
         >
           <View style={styles.optionIcon}>
             <Ionicons
@@ -235,9 +292,7 @@ export default function ProfileScreen() {
           </View>
 
           <View style={styles.optionText}>
-            <Text style={styles.optionTitle}>
-              {option.title}
-            </Text>
+            <Text style={styles.optionTitle}>{option.title}</Text>
             <Text style={styles.optionSubtitle}>
               {option.subtitle}
             </Text>
