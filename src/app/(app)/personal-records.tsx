@@ -133,7 +133,6 @@ const toggleMuscle = (muscle: MuscleGroup) => {
   record.secondaryMuscles.some((muscle) =>
     selectedMuscles.includes(muscle)
   );
-  
     return matchesSearch && matchesFilter && matchesMuscle;
   });
 
