@@ -121,7 +121,11 @@ const showLogo = segments[0] === "(auth)";
   }, [onDone]);
   const isAuthScreen =
   segments[0] === "(auth)" &&
-  (segments[1] === "login" || segments[1] === "register");
+  (
+    segments[1] === "login" ||
+    segments[1] === "register" ||
+    segments[1] === "forgot-password"
+  );
 
 useEffect(() => {
   logoTransition.set(

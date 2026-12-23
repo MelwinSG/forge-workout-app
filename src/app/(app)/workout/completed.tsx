@@ -1,6 +1,9 @@
+
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,6 +12,12 @@ import {
 } from "react-native";
 
 import { Colors, useTheme, useThemedStyles } from "../../../constants/theme";
+import { supabase } from "../../../lib/supabase";
+import {
+  calculateMuscleProgress,
+  type MuscleSetLog,
+} from "../../../lib/muscle-progression";
+import { label } from "../../../constants/muscles";
 
 function getNumber(value?: string) {
   const parsed = Number(value ?? 0);
@@ -38,12 +47,58 @@ export default function WorkoutCompletedScreen() {
   const styles = useThemedStyles(makeStyles);
 
   const params = useLocalSearchParams<{
+    sessionId?: string;
     workoutName?: string;
     completedSets?: string;
     totalSets?: string;
     exerciseCount?: string;
     durationSeconds?: string;
   }>();
+
+  const [muscleProgress, setMuscleProgress] = useState<
+    ReturnType<typeof calculateMuscleProgress>
+  >([]);
+
+  const [xpLoading, setXpLoading] = useState(true);
+  const [xpError, setXpError] = useState<string | null>(null);
+
+  // Load XP earned in this workout only.
+  useEffect(() => {
+    let isActive = true;
+
+    async function loadWorkoutXP() {
+      if (!params.sessionId) {
+        setXpError("Workout session ID is missing.");
+        setXpLoading(false);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("set_logs")
+        .select("completed, exercises(primary_muscle, secondary_muscles)")
+        .eq("session_id", params.sessionId);
+
+      if (!isActive) return;
+
+      if (error) {
+        setXpError(error.message);
+      } else {
+        setMuscleProgress(
+          calculateMuscleProgress(
+            (data ?? []) as unknown as MuscleSetLog[],
+          ),
+        );
+      }
+
+      setXpLoading(false);
+    }
+
+    loadWorkoutXP();
+
+    return () => {
+      isActive = false;
+    };
+  }, [params.sessionId]);
 
   const workoutName = params.workoutName ?? "Workout";
   const completedSets = getNumber(params.completedSets);
@@ -52,6 +107,15 @@ export default function WorkoutCompletedScreen() {
   const durationSeconds = getNumber(params.durationSeconds);
 
   const duration = formatDuration(durationSeconds);
+
+  const earnedMuscles = muscleProgress.filter(
+    (item) => item.xp > 0,
+  );
+
+  const totalXP = earnedMuscles.reduce(
+    (total, item) => total + item.xp,
+    0,
+  );
 
   const completionPercentage =
     totalSets > 0
@@ -72,6 +136,7 @@ export default function WorkoutCompletedScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.content}>
+          {/* SUCCESS HEADER */}
           <View style={styles.successCircle}>
             <Ionicons name="checkmark" size={54} color="#fff" />
           </View>
@@ -82,6 +147,7 @@ export default function WorkoutCompletedScreen() {
             {completionMessage}
           </Text>
 
+          {/* SESSION SUMMARY */}
           <View style={styles.workoutCard}>
             <Text style={styles.workoutLabel}>
               SESSION SUMMARY
@@ -159,6 +225,96 @@ export default function WorkoutCompletedScreen() {
             </View>
           </View>
 
+          {/* MUSCLE XP EARNED */}
+          <View style={styles.xpCard}>
+            <View style={styles.xpHeader}>
+              <View>
+                <Text style={styles.xpTitle}>
+                  Muscle XP Earned
+                </Text>
+                <Text style={styles.xpSubtitle}>
+                  Progress from this workout
+                </Text>
+              </View>
+
+              <View style={styles.xpIcon}>
+                <Ionicons
+                  name="flash"
+                  size={24}
+                  color={colors.primary}
+                />
+              </View>
+            </View>
+
+            {xpLoading ? (
+              <ActivityIndicator
+                color={colors.primary}
+                size="large"
+                style={styles.xpLoading}
+              />
+            ) : xpError ? (
+              <View style={styles.xpEmpty}>
+                <Ionicons
+                  name="alert-circle-outline"
+                  size={25}
+                  color={colors.muted}
+                />
+                <Text style={styles.xpMessage}>
+                  Could not load muscle XP.
+                </Text>
+                <Text style={styles.xpError}>
+                  {xpError}
+                </Text>
+              </View>
+            ) : earnedMuscles.length === 0 ? (
+              <View style={styles.xpEmpty}>
+                <Ionicons
+                  name="fitness-outline"
+                  size={28}
+                  color={colors.muted}
+                />
+                <Text style={styles.xpMessage}>
+                  No muscle XP earned in this session.
+                </Text>
+                <Text style={styles.xpSubtitle}>
+                  Complete sets to earn muscle XP.
+                </Text>
+              </View>
+            ) : (
+              <>
+                <View style={styles.xpTotal}>
+                  <Text style={styles.xpTotalValue}>
+                    +{totalXP} XP
+                  </Text>
+                  <Text style={styles.xpTotalLabel}>
+                    TOTAL XP EARNED
+                  </Text>
+                </View>
+
+                <View style={styles.xpDivider} />
+
+                {earnedMuscles.map((item) => (
+                  <View
+                    key={item.muscle}
+                    style={styles.xpRow}
+                  >
+                    <View style={styles.xpMuscleInfo}>
+                      <View style={styles.muscleDot} />
+                      <Text style={styles.xpMuscle}>
+                        {label(item.muscle)}
+                      </Text>
+                    </View>
+
+                    <Text style={styles.xpValue}>
+                      +{item.xp} XP
+                    </Text>
+                  </View>
+                ))}
+              </>
+            )}
+          </View>
+
+          {/* DASHBOARD BUTTON */}
           <Pressable
             style={({ pressed }) => [
               styles.homeButton,
@@ -176,6 +332,7 @@ export default function WorkoutCompletedScreen() {
             />
           </Pressable>
 
+          {/* HISTORY BUTTON */}
           <Pressable
             style={({ pressed }) => [
               styles.historyButton,
@@ -312,6 +469,110 @@ const makeStyles = (colors: Colors) =>
       backgroundColor: colors.primary,
       borderRadius: 8,
     },
+
+    // MUSCLE XP CARD
+    xpCard: {
+      width: "100%",
+      backgroundColor: colors.card,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 20,
+      marginTop: 16,
+    },
+    xpHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    xpTitle: {
+      color: colors.text,
+      fontSize: 18,
+      fontWeight: "bold",
+    },
+    xpSubtitle: {
+      color: colors.muted,
+      fontSize: 12,
+      marginTop: 5,
+    },
+    xpIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 14,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    xpLoading: {
+      marginVertical: 28,
+    },
+    xpEmpty: {
+      alignItems: "center",
+      paddingVertical: 24,
+      gap: 8,
+    },
+    xpMessage: {
+      color: colors.text,
+      fontSize: 13,
+      textAlign: "center",
+    },
+    xpError: {
+      color: colors.muted,
+      fontSize: 11,
+      textAlign: "center",
+    },
+    xpTotal: {
+      alignItems: "center",
+      paddingVertical: 24,
+    },
+    xpTotalValue: {
+      color: colors.primary,
+      fontSize: 36,
+      fontWeight: "bold",
+    },
+    xpTotalLabel: {
+      color: colors.muted,
+      fontSize: 10,
+      fontWeight: "bold",
+      letterSpacing: 1.5,
+      marginTop: 5,
+    },
+    xpDivider: {
+      height: 1,
+      backgroundColor: colors.border,
+      marginBottom: 12,
+    },
+    xpRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    xpMuscleInfo: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    muscleDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: colors.primary,
+    },
+    xpMuscle: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: "600",
+    },
+    xpValue: {
+      color: colors.primary,
+      fontSize: 14,
+      fontWeight: "bold",
+    },
+
+    // NAVIGATION
     homeButton: {
       width: "100%",
       backgroundColor: colors.primary,
