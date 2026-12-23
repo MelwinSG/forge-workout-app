@@ -23,6 +23,10 @@ type WorkoutSession = {
     exercise_id: string;
     weight_kg: number | null;
     completed: boolean;
+    exercises: {
+      primary_muscle: string;
+      secondary_muscles: string[] | null;
+    } | null;
   }[];
 };
 
@@ -39,6 +43,12 @@ type WeeklyStats = {
   sets: number;
   previousWorkouts: number;
   dailyWorkouts: number[];
+};
+
+type MuscleDistributionItem = {
+  name: string;
+  sets: number;
+  percentage: number;
 };
 
 const initialWeeklyStats: WeeklyStats = {
@@ -163,6 +173,67 @@ function calculateWeeklyStats(sessions: WorkoutSession[]): WeeklyStats {
   };
 }
 
+function calculateMuscleDistribution(
+  sessions: WorkoutSession[],
+): MuscleDistributionItem[] {
+  const groups = {
+    Chest: ["chest"],
+    Back: ["back"],
+    Shoulders: ["shoulders"],
+    Arms: ["biceps", "triceps", "forearms"],
+    Core: ["abs"],
+    Legs: ["quads", "hamstrings", "glutes", "calves"],
+  };
+
+  const totals: Record<string, number> = {
+    Chest: 0,
+    Back: 0,
+    Shoulders: 0,
+    Arms: 0,
+    Core: 0,
+    Legs: 0,
+  };
+
+  for (const workout of sessions) {
+    for (const set of workout.set_logs ?? []) {
+      if (!set.completed || !set.exercises) continue;
+
+      const primary = set.exercises.primary_muscle;
+      const secondary = new Set(
+        set.exercises.secondary_muscles ?? [],
+      );
+
+      secondary.delete(primary);
+
+      for (const [group, muscles] of Object.entries(groups)) {
+        if (muscles.includes(primary)) {
+          totals[group] += 1;
+        }
+
+        for (const muscle of secondary) {
+          if (muscles.includes(muscle)) {
+            totals[group] += 0.5;
+          }
+        }
+      }
+    }
+  }
+
+  const totalSets = Object.values(totals).reduce(
+    (sum, value) => sum + value,
+    0,
+  );
+
+  return Object.entries(totals).map(([name, sets]) => ({
+    name,
+    sets,
+    percentage:
+      totalSets > 0
+        ? Math.round((sets / totalSets) * 100)
+        : 0,
+  }));
+}
+
 function getStreak(sessions: WorkoutSession[]) {
   const workoutDays = new Set(
     sessions
@@ -248,7 +319,8 @@ function countWeightRecords(sessions: WorkoutSession[]) {
 export default function ProgressScreen() {
   const { colors } = useTheme();
   const { session } = useAuth();
-
+  const [muscleDistribution, setMuscleDistribution] =
+  useState<MuscleDistributionItem[]>([]);
   const [stats, setStats] = useState(initialStats);
   const [weeklyStats, setWeeklyStats] = useState(initialWeeklyStats);
   const [loading, setLoading] = useState(true);
@@ -272,15 +344,19 @@ export default function ProgressScreen() {
           const { data, error: queryError } = await supabase
             .from("workout_sessions")
             .select(`
-              id,
-              started_at,
-              completed_at,
-              set_logs (
-                exercise_id,
-                weight_kg,
-                completed
-              )
-            `)
+  id,
+  started_at,
+  completed_at,
+  set_logs (
+    exercise_id,
+    weight_kg,
+    completed,
+    exercises (
+      primary_muscle,
+      secondary_muscles
+    )
+  )
+`)
             .eq("user_id", session.user.id)
             .eq("status", "completed")
             .order("started_at", { ascending: true });
@@ -307,10 +383,11 @@ export default function ProgressScreen() {
           };
 
           const nextWeeklyStats = calculateWeeklyStats(workouts);
-
+          const nextMuscleDistribution = calculateMuscleDistribution(workouts);
           if (mounted) {
             setStats(nextStats);
             setWeeklyStats(nextWeeklyStats);
+            setMuscleDistribution(nextMuscleDistribution);
           }
         } catch (err) {
           console.error("Progress loading error:", err);
@@ -510,6 +587,44 @@ weeklyComparison: {
   fontSize: 12,
   marginTop: 12,
 },
+muscleCard: {
+  backgroundColor: colors.card,
+  borderRadius: 20,
+  borderWidth: 1,
+  borderColor: colors.border,
+  padding: 19,
+  marginTop: 18,
+},
+muscleRow: {
+  marginTop: 20,
+},
+muscleHeader: {
+  flexDirection: "row",
+  justifyContent: "space-between",
+  alignItems: "center",
+  marginBottom: 9,
+},
+muscleName: {
+  color: colors.text,
+  fontSize: 13,
+  fontWeight: "700",
+},
+muscleValue: {
+  color: colors.muted,
+  fontSize: 12,
+  fontWeight: "700",
+},
+muscleTrack: {
+  height: 9,
+  backgroundColor: colors.surface,
+  borderRadius: 10,
+  overflow: "hidden",
+},
+muscleFill: {
+  height: "100%",
+  backgroundColor: colors.primary,
+  borderRadius: 10,
+},
   });
 
   return (
@@ -673,6 +788,63 @@ weeklyComparison: {
           </Text>
         </View>
       )}
+
+      {/* MUSCLE GROUP DISTRIBUTION */}
+{!loading && !error && (
+  <View style={styles.muscleCard}>
+    <View style={styles.weeklyHeader}>
+      <Text style={styles.cardTitle}>
+        Muscle distribution
+      </Text>
+
+      <Ionicons
+        name="fitness-outline"
+        size={21}
+        color={colors.primary}
+      />
+    </View>
+
+    <Text style={styles.cardDescription}>
+      How your completed training sets are distributed
+      across muscle groups.
+    </Text>
+
+    {muscleDistribution.every(
+      (muscle) => muscle.sets === 0,
+    ) ? (
+      <Text style={styles.cardDescription}>
+        Complete some workouts to see your training
+        distribution here.
+      </Text>
+    ) : (
+      muscleDistribution.map((muscle) => (
+        <View key={muscle.name} style={styles.muscleRow}>
+          <View style={styles.muscleHeader}>
+            <Text style={styles.muscleName}>
+              {muscle.name}
+            </Text>
+
+            <Text style={styles.muscleValue}>
+              {muscle.sets} sets · {muscle.percentage}%
+            </Text>
+          </View>
+
+          <View style={styles.muscleTrack}>
+            <View
+              style={[
+                styles.muscleFill,
+                {
+                  width: `${muscle.percentage}%`,
+                },
+              ]}
+            />
+          </View>
+        </View>
+      ))
+    )}
+  </View>
+)}
+
       <Text style={styles.sectionTitle}>Explore progress</Text>
 
       <Pressable
