@@ -1,9 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-
 import {
   ActivityIndicator,
+  Alert,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -47,6 +48,8 @@ function getWeekStart() {
 }
 
 export default function Home() {
+  const [profileMenuVisible, setProfileMenuVisible] = useState(false);
+
   const { colors, isDark, toggleTheme } = useTheme();
 
   const styles = useThemedStyles(makeStyles);
@@ -208,13 +211,101 @@ export default function Home() {
             />
           </Pressable>
 
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>
-              {firstName.charAt(0).toUpperCase()}
-            </Text>
-          </View>
+          <Pressable
+            style={styles.avatar}
+            onPress={() => setProfileMenuVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Open profile menu"
+          >
+  <Text style={styles.avatarText}>
+    {firstName.charAt(0).toUpperCase()}
+  </Text>
+</Pressable>
         </View>
       </View>
+
+      {/* PROFILE MENU */}
+
+<Modal
+  visible={profileMenuVisible}
+  transparent
+  animationType="fade"
+  onRequestClose={() => setProfileMenuVisible(false)}
+>
+  <Pressable
+    style={styles.modalOverlay}
+    onPress={() => setProfileMenuVisible(false)}
+  >
+    <Pressable
+      style={styles.profileMenu}
+      onPress={(event) => event.stopPropagation()}
+    >
+      <View style={styles.profileInfo}>
+        <View style={styles.profileAvatar}>
+          <Text style={styles.profileAvatarText}>
+            {firstName.charAt(0).toUpperCase()}
+          </Text>
+        </View>
+
+        <View style={{ flex: 1 }}>
+          <Text style={styles.profileName}>
+            {profile?.display_name ?? "FORGE User"}
+          </Text>
+
+          <Text style={styles.profileEmail}>
+            {session?.user.email ?? ""}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.menuDivider} />
+
+      <Pressable
+        style={styles.logoutButton}
+        accessibilityRole="button"
+        onPress={() => {
+          setProfileMenuVisible(false);
+
+          Alert.alert(
+            "Logout",
+            "Are you sure you want to logout?",
+            [
+              {
+                text: "Cancel",
+                style: "cancel",
+              },
+              {
+                text: "Logout",
+                style: "destructive",
+                onPress: async () => {
+                  const { error } =
+                    await supabase.auth.signOut();
+
+                  if (error) {
+                    Alert.alert(
+                      "Logout failed",
+                      error.message
+                    );
+                  }
+                },
+              },
+            ]
+          );
+        }}
+      >
+        <Ionicons
+          name="log-out-outline"
+          size={20}
+          color={colors.error}
+        />
+
+        <Text style={styles.logoutText}>
+          Logout
+        </Text>
+      </Pressable>
+    </Pressable>
+  </Pressable>
+</Modal>
 
       {/* ERROR */}
 
@@ -548,6 +639,85 @@ const makeStyles = (colors: Colors) =>
       color: colors.primary,
       fontSize: 18,
       fontWeight: "800",
+    },
+
+    modalOverlay: {
+      flex: 1,
+      alignItems: "flex-end",
+      paddingTop: 72,
+      paddingRight: 20,
+      paddingLeft: 20,
+      backgroundColor: "rgba(0, 0, 0, 0.35)",
+    },
+
+    profileMenu: {
+      width: 270,
+      maxWidth: "100%",
+      padding: 16,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 5 },
+      shadowOpacity: 0.16,
+      shadowRadius: 12,
+      elevation: 8,
+    },
+
+    profileInfo: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingBottom: 14,
+    },
+
+    profileAvatar: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      backgroundColor: colors.soft,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+
+    profileAvatarText: {
+      color: colors.primary,
+      fontSize: 18,
+      fontWeight: "800",
+    },
+
+    profileName: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: "800",
+    },
+
+    profileEmail: {
+      color: colors.muted,
+      fontSize: 11,
+      marginTop: 3,
+    },
+
+    menuDivider: {
+      height: 1,
+      backgroundColor: colors.border,
+      marginBottom: 8,
+    },
+
+    logoutButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 12,
+      paddingHorizontal: 8,
+      borderRadius: 10,
+    },
+
+    logoutText: {
+      color: colors.error,
+      fontSize: 14,
+      fontWeight: "700",
     },
 
     sectionHeading: {

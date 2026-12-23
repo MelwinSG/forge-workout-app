@@ -4,6 +4,7 @@ import { supabase } from "../../lib/supabase";
 export default function Register() {
   return (
     <AuthForm
+    topSpacing={124}
       title="Create your account"
       buttonLabel="Register"
       footerText="Already have an account?"

@@ -4,6 +4,7 @@ import { supabase } from "../../lib/supabase";
 export default function Login() {
   return (
     <AuthForm
+    topSpacing={124}
       title="Welcome back"
       buttonLabel="Log in"
       footerText="New here?"
