@@ -1,7 +1,7 @@
 
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   ScrollView,
@@ -18,6 +18,19 @@ import {
   type MuscleSetLog,
 } from "../../../lib/muscle-progression";
 import { label } from "../../../constants/muscles";
+
+type WorkoutSet = {
+  id: string;
+  exercise_position: number;
+  set_number: number;
+  reps: number;
+  weight_kg: number;
+  completed: boolean;
+  exercises: {
+    name: string;
+    equipment: string;
+  } | null;
+};
 
 function getNumber(value?: string) {
   const parsed = Number(value ?? 0);
@@ -62,34 +75,61 @@ export default function WorkoutCompletedScreen() {
   const [xpLoading, setXpLoading] = useState(true);
   const [xpError, setXpError] = useState<string | null>(null);
 
-  // Load XP earned in this workout only.
+  const [workoutSets, setWorkoutSets] = useState<WorkoutSet[]>([]);
+  const [detailsLoading, setDetailsLoading] = useState(true);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
+
+  // Load workout details and Muscle XP.
   useEffect(() => {
     let isActive = true;
 
     async function loadWorkoutXP() {
       if (!params.sessionId) {
         setXpError("Workout session ID is missing.");
+        setDetailsError("Workout session ID is missing.");
+        setDetailsLoading(false);
         setXpLoading(false);
         return;
       }
 
       const { data, error } = await supabase
         .from("set_logs")
-        .select("completed, exercises(primary_muscle, secondary_muscles)")
-        .eq("session_id", params.sessionId);
+        .select(`
+          id,
+          exercise_position,
+          set_number,
+          reps,
+          weight_kg,
+          completed,
+          exercises(
+            name,
+            equipment,
+            primary_muscle,
+            secondary_muscles
+          )
+        `)
+        .eq("session_id", params.sessionId)
+        .order("exercise_position", { ascending: true })
+        .order("set_number", { ascending: true });
 
       if (!isActive) return;
 
       if (error) {
         setXpError(error.message);
+        setDetailsError(error.message);
       } else {
+        const logs = (data ?? []) as unknown as WorkoutSet[];
+
+        setWorkoutSets(logs);
+
         setMuscleProgress(
           calculateMuscleProgress(
-            (data ?? []) as unknown as MuscleSetLog[],
+            logs as unknown as MuscleSetLog[],
           ),
         );
       }
 
+      setDetailsLoading(false);
       setXpLoading(false);
     }
 
@@ -107,6 +147,26 @@ export default function WorkoutCompletedScreen() {
   const durationSeconds = getNumber(params.durationSeconds);
 
   const duration = formatDuration(durationSeconds);
+
+  // Group sets by exercise position.
+  const groupedExercises = useMemo(() => {
+    const groups = new Map<number, WorkoutSet[]>();
+
+    workoutSets.forEach((set) => {
+      const existing = groups.get(set.exercise_position) ?? [];
+      existing.push(set);
+      groups.set(set.exercise_position, existing);
+    });
+
+    return Array.from(groups.entries()).map(
+      ([position, sets]) => ({
+        position,
+        name: sets[0]?.exercises?.name ?? "Exercise",
+        equipment: sets[0]?.exercises?.equipment ?? "",
+        sets,
+      }),
+    );
+  }, [workoutSets]);
 
   const earnedMuscles = muscleProgress.filter(
     (item) => item.xp > 0,
@@ -223,6 +283,86 @@ export default function WorkoutCompletedScreen() {
                 />
               </View>
             </View>
+          </View>
+
+          {/* EXERCISE BREAKDOWN */}
+          <View style={styles.exerciseCard}>
+            <Text style={styles.exerciseTitle}>
+              Exercise Breakdown
+            </Text>
+
+            <Text style={styles.exerciseSubtitle}>
+              Your sets, weights and reps from this session
+            </Text>
+
+            {detailsLoading ? (
+              <ActivityIndicator
+                color={colors.primary}
+                style={{ marginVertical: 24 }}
+              />
+            ) : detailsError ? (
+              <Text style={styles.exerciseEmpty}>
+                Could not load exercise details.
+              </Text>
+            ) : groupedExercises.length === 0 ? (
+              <Text style={styles.exerciseEmpty}>
+                No exercise details available.
+              </Text>
+            ) : (
+              groupedExercises.map((exercise, index) => (
+                <View
+                  key={exercise.position}
+                  style={styles.exerciseGroup}
+                >
+                  <View style={styles.exerciseHeading}>
+                    <View style={styles.exerciseNameContainer}>
+                      <Text style={styles.exerciseName}>
+                        {index + 1}. {exercise.name}
+                      </Text>
+
+                      {!!exercise.equipment && (
+                        <Text style={styles.exerciseEquipment}>
+                          {exercise.equipment}
+                        </Text>
+                      )}
+                    </View>
+
+                    <Text style={styles.exerciseSetCount}>
+                      {exercise.sets.length} sets
+                    </Text>
+                  </View>
+
+                  {exercise.sets.map((set) => (
+                    <View
+                      key={set.id}
+                      style={styles.setRow}
+                    >
+                      <Text style={styles.setNumber}>
+                        Set {set.set_number}
+                      </Text>
+
+                      <Text style={styles.setDetails}>
+                        {set.weight_kg} kg × {set.reps} reps
+                      </Text>
+
+                      <Ionicons
+                        name={
+                          set.completed
+                            ? "checkmark-circle"
+                            : "ellipse-outline"
+                        }
+                        size={19}
+                        color={
+                          set.completed
+                            ? colors.primary
+                            : colors.muted
+                        }
+                      />
+                    </View>
+                  ))}
+                </View>
+              ))
+            )}
           </View>
 
           {/* MUSCLE XP EARNED */}
@@ -468,6 +608,83 @@ const makeStyles = (colors: Colors) =>
       height: "100%",
       backgroundColor: colors.primary,
       borderRadius: 8,
+    },
+
+    // EXERCISE BREAKDOWN
+    exerciseCard: {
+      width: "100%",
+      backgroundColor: colors.card,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 20,
+      marginTop: 16,
+    },
+    exerciseTitle: {
+      color: colors.text,
+      fontSize: 18,
+      fontWeight: "bold",
+    },
+    exerciseSubtitle: {
+      color: colors.muted,
+      fontSize: 12,
+      marginTop: 5,
+    },
+    exerciseEmpty: {
+      color: colors.muted,
+      fontSize: 13,
+      textAlign: "center",
+      paddingVertical: 24,
+    },
+    exerciseGroup: {
+      marginTop: 20,
+    },
+    exerciseHeading: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 10,
+    },
+    exerciseNameContainer: {
+      flex: 1,
+      marginRight: 10,
+    },
+    exerciseName: {
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: "bold",
+    },
+    exerciseEquipment: {
+      color: colors.muted,
+      fontSize: 11,
+      marginTop: 4,
+    },
+    exerciseSetCount: {
+      color: colors.primary,
+      fontSize: 12,
+      fontWeight: "600",
+    },
+    setRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingVertical: 11,
+      paddingHorizontal: 12,
+      backgroundColor: colors.background,
+      borderRadius: 9,
+      marginTop: 6,
+    },
+    setNumber: {
+      color: colors.muted,
+      fontSize: 12,
+      flex: 1,
+    },
+    setDetails: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: "600",
+      flex: 2,
+      textAlign: "center",
     },
 
     // MUSCLE XP CARD
