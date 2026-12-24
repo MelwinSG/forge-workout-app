@@ -44,6 +44,13 @@ type SetData = {
 type Session = {
   id: string;
   status: "in_progress" | "completed";
+  started_at: string;
+  completed_at: string | null;
+  rest_status: "idle" | "running" | "paused";
+  rest_ends_at: string | null;
+  rest_remaining_seconds: number;
+  rest_duration_seconds: number;
+  rest_exercise_name: string | null;
   plan_days: { name: string } | null;
   custom_workouts: { name: string } | null;
   set_logs: SetData[];
@@ -152,12 +159,15 @@ function SetRow({
   );
 }
 
+function getRestEndTimestamp(duration: number): number {
+  return Date.now() + duration * 1000;
+}
+
 export default function WorkoutScreen() {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  const [workoutStartedAt] = useState(() => Date.now());
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   const [session, setSession] = useState<Session | null>(null);
@@ -167,10 +177,11 @@ export default function WorkoutScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Current rest timer
+  // Rest timer state is restored from workout_sessions.
   const [restDuration, setRestDuration] = useState(DEFAULT_REST);
   const [restRemaining, setRestRemaining] = useState(DEFAULT_REST);
   const [restRunning, setRestRunning] = useState(false);
+  const [restEndAt, setRestEndAt] = useState<number | null>(null);
   const [restExerciseName, setRestExerciseName] = useState("");
   const [showRestTimer, setShowRestTimer] = useState(true);
 
@@ -232,6 +243,57 @@ export default function WorkoutScreen() {
       setSession(s);
       setSets(s.set_logs);
       setRestSettings(settingMap);
+
+      // Restore the saved rest timer.
+      const savedDuration = s.rest_duration_seconds ?? DEFAULT_REST;
+      const savedRemaining = s.rest_remaining_seconds ?? 0;
+
+      setRestDuration(savedDuration);
+      setRestExerciseName(s.rest_exercise_name ?? "");
+
+      if (s.rest_status === "running" && s.rest_ends_at) {
+        const endAt = new Date(s.rest_ends_at).getTime();
+        const remaining = Math.max(
+          0,
+          Math.ceil((endAt - Date.now()) / 1000)
+        );
+
+        if (remaining > 0) {
+          setRestRemaining(remaining);
+          setRestEndAt(endAt);
+          setRestRunning(true);
+        } else {
+          // Option B: an expired timer is automatically dismissed.
+          const { error: timerError } = await supabase
+            .from("workout_sessions")
+            .update({
+              rest_status: "idle",
+              rest_ends_at: null,
+              rest_remaining_seconds: 0,
+            })
+            .eq("id", id);
+
+          if (timerError) {
+            setError(timerError.message);
+            setLoading(false);
+            return;
+          }
+
+          setRestRemaining(0);
+          setRestEndAt(null);
+          setRestRunning(false);
+        }
+      } else if (s.rest_status === "paused") {
+        setRestRemaining(savedRemaining);
+        setRestRunning(false);
+        setRestEndAt(null);
+      } else {
+        // A fresh/idle timer is ready to use with its configured duration.
+        setRestRemaining(savedRemaining > 0 ? savedRemaining : savedDuration);
+        setRestRunning(false);
+        setRestEndAt(null);
+      }
+
       setLoading(false);
     }
 
@@ -242,54 +304,159 @@ export default function WorkoutScreen() {
     };
   }, [id]);
 
-  // Workout elapsed clock
+  // Workout elapsed clock — always measured from the original session start.
   useEffect(() => {
-    if (session?.status === "completed") return;
+    if (session?.status !== "in_progress") return;
 
-    const interval = setInterval(() => {
+    const updateElapsed = () => {
+      const startedAt = new Date(session.started_at).getTime();
       setElapsedSeconds(
-        Math.floor((Date.now() - workoutStartedAt) / 1000)
+        Math.max(0, Math.floor((Date.now() - startedAt) / 1000))
       );
-    }, 1000);
+    };
+
+    updateElapsed();
+    const interval = setInterval(updateElapsed, 1000);
 
     return () => clearInterval(interval);
-  }, [session?.status, workoutStartedAt]);
+  }, [session]);
 
-  // Rest timer countdown
+  // Rest timer uses an absolute end timestamp so it survives app interruption.
   useEffect(() => {
-    if (!restRunning) return;
+    if (!restRunning || !restEndAt) return;
 
-    const timer = setTimeout(() => {
-      if (restRemaining <= 1) {
-        setRestRemaining(0);
+    let expired = false;
+
+    const updateTimer = async () => {
+      const remaining = Math.max(
+        0,
+        Math.ceil((restEndAt - Date.now()) / 1000)
+      );
+
+      setRestRemaining(remaining);
+
+      if (remaining <= 0 && !expired) {
+        expired = true;
         setRestRunning(false);
-      } else {
-        setRestRemaining((prev) => prev - 1);
+        setRestEndAt(null);
+
+        const { error: timerError } = await supabase
+          .from("workout_sessions")
+          .update({
+            rest_status: "idle",
+            rest_ends_at: null,
+            rest_remaining_seconds: 0,
+          })
+          .eq("id", id);
+
+        if (timerError) {
+          Alert.alert("Could not update rest timer", timerError.message);
+        }
       }
-    }, 1000);
+    };
 
-    return () => clearTimeout(timer);
-  }, [restRunning, restRemaining]);
+    updateTimer();
+    const interval = setInterval(updateTimer, 1000);
 
-  function startRest() {
-    if (restRemaining <= 0) {
-      setRestRemaining(restDuration);
+    return () => clearInterval(interval);
+  }, [restRunning, restEndAt, id]);
+
+  async function startRest() {
+    if (session?.status === "completed") return;
+
+    const duration =
+      restRemaining > 0 ? restRemaining : restDuration;
+    const endAt = Date.now() + duration * 1000;
+
+    const { error: timerError } = await supabase
+      .from("workout_sessions")
+      .update({
+        rest_status: "running",
+        rest_ends_at: new Date(endAt).toISOString(),
+        rest_remaining_seconds: duration,
+        rest_duration_seconds: restDuration,
+        rest_exercise_name: restExerciseName || null,
+      })
+      .eq("id", id);
+
+    if (timerError) {
+      Alert.alert("Could not start rest timer", timerError.message);
+      return;
     }
 
+    setRestRemaining(duration);
+    setRestEndAt(endAt);
     setRestRunning(true);
   }
 
-  function pauseRest() {
+  async function pauseRest() {
+    if (session?.status === "completed") return;
+
+    const remaining = restEndAt
+      ? Math.max(0, Math.ceil((restEndAt - Date.now()) / 1000))
+      : restRemaining;
+
+    const { error: timerError } = await supabase
+      .from("workout_sessions")
+      .update({
+        rest_status: "paused",
+        rest_ends_at: null,
+        rest_remaining_seconds: remaining,
+      })
+      .eq("id", id);
+
+    if (timerError) {
+      Alert.alert("Could not pause rest timer", timerError.message);
+      return;
+    }
+
     setRestRunning(false);
+    setRestEndAt(null);
+    setRestRemaining(remaining);
   }
 
-  function resetRest() {
+  async function resetRest() {
+    if (session?.status === "completed") return;
+
+    const { error: timerError } = await supabase
+      .from("workout_sessions")
+      .update({
+        rest_status: "paused",
+        rest_ends_at: null,
+        rest_remaining_seconds: restDuration,
+        rest_duration_seconds: restDuration,
+      })
+      .eq("id", id);
+
+    if (timerError) {
+      Alert.alert("Could not reset rest timer", timerError.message);
+      return;
+    }
+
     setRestRunning(false);
+    setRestEndAt(null);
     setRestRemaining(restDuration);
   }
 
-  function skipRest() {
+  async function skipRest() {
+    if (session?.status === "completed") return;
+
+    const { error: timerError } = await supabase
+      .from("workout_sessions")
+      .update({
+        rest_status: "idle",
+        rest_ends_at: null,
+        rest_remaining_seconds: 0,
+      })
+      .eq("id", id);
+
+    if (timerError) {
+      Alert.alert("Could not skip rest timer", timerError.message);
+      return;
+    }
+
     setRestRunning(false);
+    setRestEndAt(null);
     setRestRemaining(0);
   }
 
@@ -394,49 +561,67 @@ export default function WorkoutScreen() {
   }
 
   // Update set and automatically start its exercise-specific rest.
-  async function changeSet(setId: string, patch: Patch) {
-    const currentSet = sets.find((s) => s.id === setId);
+async function changeSet(setId: string, patch: Patch) {
+  const currentSet = sets.find((s) => s.id === setId);
 
-    if (!currentSet || session?.status === "completed") return;
+  if (!currentSet || session?.status === "completed") return;
 
-    const updatedSet = { ...currentSet, ...patch };
+  const updatedSet = { ...currentSet, ...patch };
 
+  setSets((prev) =>
+    prev.map((s) => (s.id === setId ? updatedSet : s))
+  );
+
+  const { error } = await supabase
+    .from("set_logs")
+    .update(patch)
+    .eq("id", setId);
+
+  if (error) {
     setSets((prev) =>
-      prev.map((s) => (s.id === setId ? updatedSet : s))
+      prev.map((s) => (s.id === setId ? currentSet : s))
     );
 
-    const { error } = await supabase
-      .from("set_logs")
-      .update(patch)
-      .eq("id", setId);
+    Alert.alert("Could not save", error.message);
+    return;
+  }
 
-    if (error) {
-      setSets((prev) =>
-        prev.map((s) => (s.id === setId ? currentSet : s))
+  if (patch.completed === true && !currentSet.completed) {
+    const duration =
+      restSettings[currentSet.exercise_position] ?? DEFAULT_REST;
+
+    const exerciseName = currentSet.exercises?.name ?? "Exercise";
+
+    // Calculate the absolute end time using a module-level helper.
+    const endAt = getRestEndTimestamp(duration);
+
+    const { error: timerError } = await supabase
+      .from("workout_sessions")
+      .update({
+        rest_status: "running",
+        rest_ends_at: new Date(endAt).toISOString(),
+        rest_remaining_seconds: duration,
+        rest_duration_seconds: duration,
+        rest_exercise_name: exerciseName,
+      })
+      .eq("id", id);
+
+    if (timerError) {
+      Alert.alert(
+        "Set saved, but rest timer could not be started",
+        timerError.message
       );
-
-      Alert.alert("Could not save", error.message);
       return;
     }
 
-    if (patch.completed === true && !currentSet.completed) {
-      const duration =
-        restSettings[currentSet.exercise_position] ?? DEFAULT_REST;
-
-      const exerciseName =
-        currentSet.exercises?.name ?? "Exercise";
-
-      setRestRunning(false);
-      setRestDuration(duration);
-      setRestRemaining(duration);
-      setRestExerciseName(exerciseName);
-      setShowRestTimer(true);
-
-      setTimeout(() => {
-        setRestRunning(true);
-      }, 0);
-    }
+    setRestRunning(true);
+    setRestDuration(duration);
+    setRestRemaining(duration);
+    setRestEndAt(endAt);
+    setRestExerciseName(exerciseName);
+    setShowRestTimer(true);
   }
+}
 
   // Add set
   async function addSet(group: (typeof groups)[number]) {
@@ -489,6 +674,8 @@ export default function WorkoutScreen() {
 
   // Finish workout
   async function finishNow() {
+    if (!session) return;
+
     setBusy(true);
     setRestRunning(false);
 
@@ -501,7 +688,9 @@ export default function WorkoutScreen() {
 
     const durationSeconds = Math.max(
       0,
-      Math.floor((Date.now() - workoutStartedAt) / 1000)
+      Math.floor(
+        (Date.now() - new Date(session!.started_at).getTime()) / 1000
+      )
     );
 
     const workoutName =
@@ -514,6 +703,9 @@ export default function WorkoutScreen() {
       .update({
         status: "completed",
         completed_at: new Date().toISOString(),
+        rest_status: "idle",
+        rest_ends_at: null,
+        rest_remaining_seconds: 0,
       })
       .eq("id", id);
 
@@ -616,7 +808,7 @@ export default function WorkoutScreen() {
   }
 
   const done = sets.filter((s) => s.completed).length;
-  const isDone = session.status === "completed";
+  const isDone = session?.status === "completed";
 
   return (
     <KeyboardAvoidingView
