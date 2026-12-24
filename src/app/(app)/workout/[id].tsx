@@ -31,6 +31,7 @@ type SetData = {
   set_number: number;
   reps: number;
   weight_kg: number;
+  weight_manually_set: boolean;
   completed: boolean;
   exercises: {
     id: string;
@@ -64,7 +65,6 @@ type RestSetting = {
 
 type Patch = {
   reps?: number;
-  weight_kg?: number;
   completed?: boolean;
 };
 
@@ -73,15 +73,18 @@ function SetRow({
   timed,
   needsWeight,
   onChange,
+  onWeightChange,
 }: {
   set: SetData;
   timed: boolean;
   needsWeight: boolean;
   onChange: (patch: Patch) => void;
+  onWeightChange: (weight: number) => void;
 }) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
-  const [w, setW] = useState(set.weight_kg ? String(set.weight_kg) : "");
+
+  const [w, setW] = useState(String(set.weight_kg ?? 0));
   const [r, setR] = useState(String(set.reps));
 
   function values(): { reps: number; weight_kg: number } {
@@ -97,27 +100,22 @@ function SetRow({
   function toggleDone() {
     const v = values();
 
-    if (!set.completed) {
-      if (needsWeight && v.weight_kg <= 0) {
-        Alert.alert(
-          "Add the weight",
-          "Enter the weight in kg before marking this set done."
-        );
-        return;
-      }
-
-      if (v.reps <= 0) {
-        Alert.alert(
-          timed ? "Add the time" : "Add the reps",
-          timed
-            ? "Enter how many seconds you held before marking this set done."
-            : "Enter how many reps you did before marking this set done."
-        );
-        return;
-      }
+    if (!set.completed && v.reps <= 0) {
+      Alert.alert(
+        timed ? "Add the time" : "Add the reps",
+        timed
+          ? "Enter how many seconds you held before marking this set done."
+          : "Enter how many reps you did before marking this set done."
+      );
+      return;
     }
 
-    onChange({ ...v, completed: !set.completed });
+    // Do not include weight here. Completing a set must not mark
+    // its weight as manually customized.
+    onChange({
+      reps: v.reps,
+      completed: !set.completed,
+    });
   }
 
   return (
@@ -128,10 +126,10 @@ function SetRow({
         style={styles.input}
         value={w}
         onChangeText={setW}
-        onEndEditing={() => onChange(values())}
+        onEndEditing={() => onWeightChange(values().weight_kg)}
         placeholder={needsWeight ? "0" : "BW"}
         placeholderTextColor={colors.muted}
-        keyboardType="numeric"
+        keyboardType="decimal-pad"
       />
 
       <Text style={styles.x}>×</Text>
@@ -140,7 +138,7 @@ function SetRow({
         style={styles.input}
         value={r}
         onChangeText={setR}
-        onEndEditing={() => onChange(values())}
+        onEndEditing={() => onChange({ reps: values().reps })}
         placeholder="0"
         placeholderTextColor={colors.muted}
         keyboardType="numeric"
@@ -185,7 +183,7 @@ export default function WorkoutScreen() {
   const [restExerciseName, setRestExerciseName] = useState("");
   const [showRestTimer, setShowRestTimer] = useState(true);
 
-  // Load session, sets and individual rest settings
+  // Load session, sets and individual rest settings.
   useEffect(() => {
     let cancelled = false;
 
@@ -238,6 +236,16 @@ export default function WorkoutScreen() {
         if (settingMap[set.exercise_position] === undefined) {
           settingMap[set.exercise_position] = DEFAULT_REST;
         }
+
+        // Database default is false. This fallback also protects
+        // against older or incomplete records.
+        if (set.weight_manually_set === undefined) {
+          set.weight_manually_set = false;
+        }
+
+        if (set.weight_kg === null || set.weight_kg === undefined) {
+          set.weight_kg = 0;
+        }
       });
 
       setSession(s);
@@ -288,7 +296,6 @@ export default function WorkoutScreen() {
         setRestRunning(false);
         setRestEndAt(null);
       } else {
-        // A fresh/idle timer is ready to use with its configured duration.
         setRestRemaining(savedRemaining > 0 ? savedRemaining : savedDuration);
         setRestRunning(false);
         setRestEndAt(null);
@@ -304,7 +311,7 @@ export default function WorkoutScreen() {
     };
   }, [id]);
 
-  // Workout elapsed clock — always measured from the original session start.
+  // Workout elapsed clock — measured from the original session start.
   useEffect(() => {
     if (session?.status !== "in_progress") return;
 
@@ -321,7 +328,7 @@ export default function WorkoutScreen() {
     return () => clearInterval(interval);
   }, [session]);
 
-  // Rest timer uses an absolute end timestamp so it survives app interruption.
+  // Rest timer uses an absolute end timestamp.
   useEffect(() => {
     if (!restRunning || !restEndAt) return;
 
@@ -364,8 +371,7 @@ export default function WorkoutScreen() {
   async function startRest() {
     if (session?.status === "completed") return;
 
-    const duration =
-      restRemaining > 0 ? restRemaining : restDuration;
+    const duration = restRemaining > 0 ? restRemaining : restDuration;
     const endAt = Date.now() + duration * 1000;
 
     const { error: timerError } = await supabase
@@ -560,70 +566,153 @@ export default function WorkoutScreen() {
     }
   }
 
-  // Update set and automatically start its exercise-specific rest.
-async function changeSet(setId: string, patch: Patch) {
-  const currentSet = sets.find((s) => s.id === setId);
+  // Save reps and completion without changing manual weight status.
+  async function changeSet(setId: string, patch: Patch) {
+    const currentSet = sets.find((s) => s.id === setId);
 
-  if (!currentSet || session?.status === "completed") return;
+    if (!currentSet || session?.status === "completed") return;
 
-  const updatedSet = { ...currentSet, ...patch };
+    const updatedSet = { ...currentSet, ...patch };
 
-  setSets((prev) =>
-    prev.map((s) => (s.id === setId ? updatedSet : s))
-  );
-
-  const { error } = await supabase
-    .from("set_logs")
-    .update(patch)
-    .eq("id", setId);
-
-  if (error) {
     setSets((prev) =>
-      prev.map((s) => (s.id === setId ? currentSet : s))
+      prev.map((s) => (s.id === setId ? updatedSet : s))
     );
 
-    Alert.alert("Could not save", error.message);
-    return;
-  }
+    const { error } = await supabase
+      .from("set_logs")
+      .update(patch)
+      .eq("id", setId);
 
-  if (patch.completed === true && !currentSet.completed) {
-    const duration =
-      restSettings[currentSet.exercise_position] ?? DEFAULT_REST;
-
-    const exerciseName = currentSet.exercises?.name ?? "Exercise";
-
-    // Calculate the absolute end time using a module-level helper.
-    const endAt = getRestEndTimestamp(duration);
-
-    const { error: timerError } = await supabase
-      .from("workout_sessions")
-      .update({
-        rest_status: "running",
-        rest_ends_at: new Date(endAt).toISOString(),
-        rest_remaining_seconds: duration,
-        rest_duration_seconds: duration,
-        rest_exercise_name: exerciseName,
-      })
-      .eq("id", id);
-
-    if (timerError) {
-      Alert.alert(
-        "Set saved, but rest timer could not be started",
-        timerError.message
+    if (error) {
+      setSets((prev) =>
+        prev.map((s) => (s.id === setId ? currentSet : s))
       );
+
+      Alert.alert("Could not save", error.message);
       return;
     }
 
-    setRestRunning(true);
-    setRestDuration(duration);
-    setRestRemaining(duration);
-    setRestEndAt(endAt);
-    setRestExerciseName(exerciseName);
-    setShowRestTimer(true);
-  }
-}
+    if (patch.completed === true && !currentSet.completed) {
+      const duration =
+        restSettings[currentSet.exercise_position] ?? DEFAULT_REST;
 
-  // Add set
+      const exerciseName = currentSet.exercises?.name ?? "Exercise";
+      const endAt = getRestEndTimestamp(duration);
+
+      const { error: timerError } = await supabase
+        .from("workout_sessions")
+        .update({
+          rest_status: "running",
+          rest_ends_at: new Date(endAt).toISOString(),
+          rest_remaining_seconds: duration,
+          rest_duration_seconds: duration,
+          rest_exercise_name: exerciseName,
+        })
+        .eq("id", id);
+
+      if (timerError) {
+        Alert.alert(
+          "Set saved, but rest timer could not be started",
+          timerError.message
+        );
+        return;
+      }
+
+      setRestRunning(true);
+      setRestDuration(duration);
+      setRestRemaining(duration);
+      setRestEndAt(endAt);
+      setRestExerciseName(exerciseName);
+      setShowRestTimer(true);
+    }
+  }
+
+  // Change a set's weight and propagate it to subsequent automatic sets.
+  async function changeSetWeight(setId: string, weight: number) {
+    const currentSet = sets.find((s) => s.id === setId);
+
+    if (!currentSet || session?.status === "completed") return;
+
+    const newWeight = Number.isFinite(weight) ? Math.max(0, weight) : 0;
+
+    // No need to update or customize a weight that has not changed.
+    if (newWeight === currentSet.weight_kg) return;
+
+    // Save the manually edited set first.
+    const { error } = await supabase
+      .from("set_logs")
+      .update({
+        weight_kg: newWeight,
+        weight_manually_set: true,
+      })
+      .eq("id", setId);
+
+    if (error) {
+      Alert.alert("Could not save weight", error.message);
+      return;
+    }
+
+    setSets((prev) =>
+      prev.map((s) =>
+        s.id === setId
+          ? {
+              ...s,
+              weight_kg: newWeight,
+              weight_manually_set: true,
+            }
+          : s
+      )
+    );
+
+    // Find later sets in this exercise that are still automatic.
+    const downstreamSets = sets.filter(
+      (s) =>
+        s.exercise_position === currentSet.exercise_position &&
+        s.set_number > currentSet.set_number &&
+        !s.weight_manually_set
+    );
+
+    if (downstreamSets.length === 0) return;
+
+    // Persist the inherited weight to Supabase.
+    const results = await Promise.all(
+      downstreamSets.map(async (set) => {
+        const result = await supabase
+          .from("set_logs")
+          .update({ weight_kg: newWeight })
+          .eq("id", set.id);
+
+        return {
+          id: set.id,
+          error: result.error,
+        };
+      })
+    );
+
+    const successfulIds = results
+      .filter((result) => !result.error)
+      .map((result) => result.id);
+
+    // Only update local state for successfully saved rows.
+    setSets((prev) =>
+      prev.map((s) =>
+        successfulIds.includes(s.id)
+          ? { ...s, weight_kg: newWeight }
+          : s
+      )
+    );
+
+    const failedUpdates = results.filter((result) => result.error);
+
+    if (failedUpdates.length > 0) {
+      Alert.alert(
+        "Some weights could not be updated",
+        `${failedUpdates.length} subsequent set(s) could not be saved. Please check your connection and try again.`
+      );
+    }
+  }
+
+  // Add set.
   async function addSet(group: (typeof groups)[number]) {
     if (session?.status === "completed") return;
 
@@ -638,6 +727,7 @@ async function changeSet(setId: string, patch: Patch) {
         set_number: last.set_number + 1,
         reps: last.reps,
         weight_kg: last.weight_kg,
+        weight_manually_set: false,
       })
       .select("*")
       .single();
@@ -653,7 +743,7 @@ async function changeSet(setId: string, patch: Patch) {
     ]);
   }
 
-  // Remove last set
+  // Remove last set.
   async function removeLastSet(group: (typeof groups)[number]) {
     if (session?.status === "completed" || group.sets.length <= 1) return;
 
@@ -672,7 +762,7 @@ async function changeSet(setId: string, patch: Patch) {
     setSets((prev) => prev.filter((s) => s.id !== last.id));
   }
 
-  // Finish workout
+  // Finish workout.
   async function finishNow() {
     if (!session) return;
 
@@ -689,7 +779,7 @@ async function changeSet(setId: string, patch: Patch) {
     const durationSeconds = Math.max(
       0,
       Math.floor(
-        (Date.now() - new Date(session!.started_at).getTime()) / 1000
+        (Date.now() - new Date(session.started_at).getTime()) / 1000
       )
     );
 
@@ -752,7 +842,7 @@ async function changeSet(setId: string, patch: Patch) {
     }
   }
 
-  // Cancel workout
+  // Cancel workout.
   function cancelWorkout() {
     Alert.alert(
       "Cancel workout?",
@@ -1010,11 +1100,14 @@ async function changeSet(setId: string, patch: Patch) {
 
               {g.sets.map((s) => (
                 <SetRow
-                  key={s.id}
+  key={`${s.id}-${s.weight_kg}`}
                   set={s}
                   timed={timed}
                   needsWeight={needsWeight}
                   onChange={(patch) => changeSet(s.id, patch)}
+                  onWeightChange={(weight) =>
+                    changeSetWeight(s.id, weight)
+                  }
                 />
               ))}
 
