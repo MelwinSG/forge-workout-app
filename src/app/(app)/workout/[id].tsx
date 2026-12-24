@@ -1,3 +1,4 @@
+
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -20,6 +21,7 @@ import { MuscleGroup } from "../../../types";
 
 const TIMED = ["Plank", "Wall Sit", "Mountain Climber"];
 const REST_PRESETS = [30, 60, 90, 120];
+const DEFAULT_REST = 60;
 
 type SetData = {
   id: string;
@@ -31,12 +33,12 @@ type SetData = {
   weight_kg: number;
   completed: boolean;
   exercises: {
-  id: string;
-  name: string;
-  primary_muscle: MuscleGroup;
-  secondary_muscles: MuscleGroup[] | null;
-  equipment: string;
-} | null;
+    id: string;
+    name: string;
+    primary_muscle: MuscleGroup;
+    secondary_muscles: MuscleGroup[] | null;
+    equipment: string;
+  } | null;
 };
 
 type Session = {
@@ -45,6 +47,12 @@ type Session = {
   plan_days: { name: string } | null;
   custom_workouts: { name: string } | null;
   set_logs: SetData[];
+};
+
+type RestSetting = {
+  exercise_id: string;
+  exercise_position: number;
+  rest_seconds: number;
 };
 
 type Patch = {
@@ -149,47 +157,92 @@ export default function WorkoutScreen() {
   const styles = useThemedStyles(makeStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  // Workout elapsed clock
   const [workoutStartedAt] = useState(() => Date.now());
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   const [session, setSession] = useState<Session | null>(null);
   const [sets, setSets] = useState<SetData[]>([]);
+  const [restSettings, setRestSettings] = useState<Record<number, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Rest timer state
-  const [restDuration, setRestDuration] = useState(60);
-  const [restRemaining, setRestRemaining] = useState(60);
+  // Current rest timer
+  const [restDuration, setRestDuration] = useState(DEFAULT_REST);
+  const [restRemaining, setRestRemaining] = useState(DEFAULT_REST);
   const [restRunning, setRestRunning] = useState(false);
+  const [restExerciseName, setRestExerciseName] = useState("");
   const [showRestTimer, setShowRestTimer] = useState(true);
 
-  // Load workout
+  // Load session, sets and individual rest settings
   useEffect(() => {
-    supabase
-      .from("workout_sessions")
-      .select(
-        "*, plan_days(name), custom_workouts(name), set_logs(*, exercises(id, name, primary_muscle, secondary_muscles, equipment))"
-      )
-      .eq("id", id)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        if (error) {
-          setError(error.message);
-        } else if (!data) {
-          setError(`No workout found. Looking for id: ${id}`);
-        } else {
-          const s = data as unknown as Session;
-          setSession(s);
-          setSets(s.set_logs);
-        }
+    let cancelled = false;
 
+    async function loadWorkout() {
+      const { data, error } = await supabase
+        .from("workout_sessions")
+        .select(
+          "*, plan_days(name), custom_workouts(name), set_logs(*, exercises(id, name, primary_muscle, secondary_muscles, equipment))"
+        )
+        .eq("id", id)
+        .maybeSingle();
+
+      if (cancelled) return;
+
+      if (error) {
+        setError(error.message);
         setLoading(false);
+        return;
+      }
+
+      if (!data) {
+        setError(`No workout found. Looking for id: ${id}`);
+        setLoading(false);
+        return;
+      }
+
+      const s = data as unknown as Session;
+
+      const { data: settings, error: settingsError } = await supabase
+        .from("workout_session_exercises")
+        .select("exercise_id, exercise_position, rest_seconds")
+        .eq("session_id", id);
+
+      if (cancelled) return;
+
+      if (settingsError) {
+        setError(settingsError.message);
+        setLoading(false);
+        return;
+      }
+
+      const settingMap: Record<number, number> = {};
+
+      (settings as RestSetting[] | null)?.forEach((setting) => {
+        settingMap[setting.exercise_position] = setting.rest_seconds;
       });
+
+      // Older sessions without settings get the default.
+      s.set_logs.forEach((set) => {
+        if (settingMap[set.exercise_position] === undefined) {
+          settingMap[set.exercise_position] = DEFAULT_REST;
+        }
+      });
+
+      setSession(s);
+      setSets(s.set_logs);
+      setRestSettings(settingMap);
+      setLoading(false);
+    }
+
+    loadWorkout();
+
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
-  // Live workout elapsed clock
+  // Workout elapsed clock
   useEffect(() => {
     if (session?.status === "completed") return;
 
@@ -218,7 +271,6 @@ export default function WorkoutScreen() {
     return () => clearTimeout(timer);
   }, [restRunning, restRemaining]);
 
-  // Timer controls
   function startRest() {
     if (restRemaining <= 0) {
       setRestRemaining(restDuration);
@@ -238,13 +290,7 @@ export default function WorkoutScreen() {
 
   function skipRest() {
     setRestRunning(false);
-    setRestRemaining(restDuration);
-  }
-
-  function selectRestDuration(seconds: number) {
-    setRestRunning(false);
-    setRestDuration(seconds);
-    setRestRemaining(seconds);
+    setRestRemaining(0);
   }
 
   function formatTime(seconds: number) {
@@ -272,10 +318,11 @@ export default function WorkoutScreen() {
     ).padStart(2, "0")}`;
   }
 
-  // Group exercises and their sets
+  // Group by exercise position, not exercise ID.
+  // This supports the same exercise appearing more than once.
   const groups = useMemo(() => {
     const map = new Map<
-      string,
+      number,
       {
         exerciseId: string;
         name: string;
@@ -287,7 +334,7 @@ export default function WorkoutScreen() {
     >();
 
     for (const s of sets) {
-      const g = map.get(s.exercise_id) ?? {
+      const g = map.get(s.exercise_position) ?? {
         exerciseId: s.exercise_id,
         name: s.exercises?.name ?? "Exercise",
         muscle: s.exercises?.primary_muscle ?? null,
@@ -297,7 +344,7 @@ export default function WorkoutScreen() {
       };
 
       g.sets.push(s);
-      map.set(s.exercise_id, g);
+      map.set(s.exercise_position, g);
     }
 
     return [...map.values()]
@@ -308,7 +355,45 @@ export default function WorkoutScreen() {
       .sort((a, b) => a.position - b.position);
   }, [sets]);
 
-  // Update set and automatically start rest after completion
+  // Save a rest setting for one exercise.
+  async function updateExerciseRest(
+    group: (typeof groups)[number],
+    seconds: number
+  ) {
+    if (session?.status === "completed") return;
+
+    const previous = restSettings[group.position] ?? DEFAULT_REST;
+
+    setRestSettings((prev) => ({
+      ...prev,
+      [group.position]: seconds,
+    }));
+
+    const { error } = await supabase
+      .from("workout_session_exercises")
+      .upsert(
+        {
+          session_id: id,
+          exercise_id: group.exerciseId,
+          exercise_position: group.position,
+          rest_seconds: seconds,
+        },
+        {
+          onConflict: "session_id,exercise_position",
+        }
+      );
+
+    if (error) {
+      setRestSettings((prev) => ({
+        ...prev,
+        [group.position]: previous,
+      }));
+
+      Alert.alert("Could not save rest duration", error.message);
+    }
+  }
+
+  // Update set and automatically start its exercise-specific rest.
   async function changeSet(setId: string, patch: Patch) {
     const currentSet = sets.find((s) => s.id === setId);
 
@@ -335,8 +420,16 @@ export default function WorkoutScreen() {
     }
 
     if (patch.completed === true && !currentSet.completed) {
+      const duration =
+        restSettings[currentSet.exercise_position] ?? DEFAULT_REST;
+
+      const exerciseName =
+        currentSet.exercises?.name ?? "Exercise";
+
       setRestRunning(false);
-      setRestRemaining(restDuration);
+      setRestDuration(duration);
+      setRestRemaining(duration);
+      setRestExerciseName(exerciseName);
       setShowRestTimer(true);
 
       setTimeout(() => {
@@ -396,53 +489,53 @@ export default function WorkoutScreen() {
 
   // Finish workout
   async function finishNow() {
-  setBusy(true);
-  setRestRunning(false);
+    setBusy(true);
+    setRestRunning(false);
 
-  const completedSets = sets.filter((s) => s.completed).length;
-  const totalSets = sets.length;
+    const completedSets = sets.filter((s) => s.completed).length;
+    const totalSets = sets.length;
 
-  const exerciseCount = new Set(
-    sets.map((s) => s.exercise_id)
-  ).size;
+    const exerciseCount = new Set(
+      sets.map((s) => s.exercise_position)
+    ).size;
 
-  const durationSeconds = Math.max(
-    0,
-    Math.floor((Date.now() - workoutStartedAt) / 1000)
-  );
+    const durationSeconds = Math.max(
+      0,
+      Math.floor((Date.now() - workoutStartedAt) / 1000)
+    );
 
-  const workoutName =
-    session?.custom_workouts?.name ??
-    session?.plan_days?.name ??
-    "Workout";
+    const workoutName =
+      session?.custom_workouts?.name ??
+      session?.plan_days?.name ??
+      "Workout";
 
-  const { error } = await supabase
-    .from("workout_sessions")
-    .update({
-      status: "completed",
-      completed_at: new Date().toISOString(),
-    })
-    .eq("id", id);
+    const { error } = await supabase
+      .from("workout_sessions")
+      .update({
+        status: "completed",
+        completed_at: new Date().toISOString(),
+      })
+      .eq("id", id);
 
-  setBusy(false);
+    setBusy(false);
 
-  if (error) {
-    Alert.alert("Could not finish", error.message);
-    return;
+    if (error) {
+      Alert.alert("Could not finish", error.message);
+      return;
+    }
+
+    router.replace({
+      pathname: "/workout/completed",
+      params: {
+        sessionId: id,
+        workoutName,
+        completedSets: String(completedSets),
+        totalSets: String(totalSets),
+        exerciseCount: String(exerciseCount),
+        durationSeconds: String(durationSeconds),
+      },
+    });
   }
-
-  router.replace({
-    pathname: "/workout/completed",
-    params: {
-      sessionId: id,
-      workoutName,
-      completedSets: String(completedSets),
-      totalSets: String(totalSets),
-      exerciseCount: String(exerciseCount),
-      durationSeconds: String(durationSeconds),
-    },
-  });
-}
 
   function finish() {
     const done = sets.filter((s) => s.completed).length;
@@ -566,11 +659,9 @@ export default function WorkoutScreen() {
               <View>
                 <Text style={styles.timerTitle}>REST TIMER</Text>
                 <Text style={styles.timerSubtitle}>
-                  {restRunning
-                    ? "Take your recovery time"
-                    : restRemaining === 0
-                      ? "Rest complete"
-                      : "Ready when you are"}
+                  {restExerciseName
+                    ? `After ${restExerciseName}`
+                    : "Exercise recovery"}
                 </Text>
               </View>
 
@@ -592,29 +683,13 @@ export default function WorkoutScreen() {
                   {formatTime(restRemaining)}
                 </Text>
 
-                <View style={styles.timerPresets}>
-                  {REST_PRESETS.map((seconds) => (
-                    <Pressable
-                      key={seconds}
-                      style={[
-                        styles.timerPreset,
-                        restDuration === seconds &&
-                          styles.timerPresetActive,
-                      ]}
-                      onPress={() => selectRestDuration(seconds)}
-                    >
-                      <Text
-                        style={[
-                          styles.timerPresetText,
-                          restDuration === seconds &&
-                            styles.timerPresetTextActive,
-                        ]}
-                      >
-                        {seconds}s
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+                <Text style={styles.timerSubtitle}>
+                  {restRunning
+                    ? "Take your recovery time"
+                    : restRemaining === 0
+                      ? "Rest complete"
+                      : `Configured rest: ${restDuration} seconds`}
+                </Text>
 
                 <View style={styles.timerActions}>
                   <Pressable
@@ -664,13 +739,55 @@ export default function WorkoutScreen() {
         {groups.map((g) => {
           const timed = TIMED.includes(g.name);
           const needsWeight = g.equipment !== "bodyweight";
+          const selectedRest =
+            restSettings[g.position] ?? DEFAULT_REST;
 
           return (
-            <View key={g.exerciseId} style={styles.card}>
+            <View key={g.position} style={styles.card}>
               <Text style={styles.exName}>{g.name}</Text>
 
               {g.muscle && (
                 <Text style={styles.exMuscle}>{label(g.muscle)}</Text>
+              )}
+
+              {/* Individual rest setting */}
+              {!isDone && (
+                <View style={styles.exerciseRest}>
+                  <View style={styles.exerciseRestHeader}>
+                    <Ionicons
+                      name="timer-outline"
+                      size={17}
+                      color={colors.primary}
+                    />
+                    <Text style={styles.exerciseRestLabel}>
+                      REST BETWEEN SETS
+                    </Text>
+                  </View>
+
+                  <View style={styles.restPresets}>
+                    {REST_PRESETS.map((seconds) => (
+                      <Pressable
+                        key={seconds}
+                        style={[
+                          styles.restPreset,
+                          selectedRest === seconds &&
+                            styles.restPresetActive,
+                        ]}
+                        onPress={() => updateExerciseRest(g, seconds)}
+                      >
+                        <Text
+                          style={[
+                            styles.restPresetText,
+                            selectedRest === seconds &&
+                              styles.restPresetTextActive,
+                          ]}
+                        >
+                          {seconds}s
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
               )}
 
               <View style={styles.headerRow}>
@@ -817,6 +934,58 @@ const makeStyles = (colors: Colors) =>
       marginTop: 2,
     },
 
+    exerciseRest: {
+      marginTop: 12,
+      marginBottom: 14,
+      padding: 10,
+      backgroundColor: colors.background,
+      borderRadius: 9,
+    },
+
+    exerciseRestHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 7,
+      marginBottom: 9,
+    },
+
+    exerciseRestLabel: {
+      color: colors.muted,
+      fontSize: 11,
+      fontWeight: "bold",
+      letterSpacing: 0.7,
+    },
+
+    restPresets: {
+      flexDirection: "row",
+      gap: 8,
+    },
+
+    restPreset: {
+      flex: 1,
+      alignItems: "center",
+      paddingVertical: 9,
+      borderRadius: 7,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+
+    restPresetActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+
+    restPresetText: {
+      color: colors.muted,
+      fontSize: 13,
+      fontWeight: "bold",
+    },
+
+    restPresetTextActive: {
+      color: "#fff",
+    },
+
     headerRow: {
       flexDirection: "row",
       alignItems: "center",
@@ -894,7 +1063,6 @@ const makeStyles = (colors: Colors) =>
       fontWeight: "bold",
     },
 
-    // Rest timer styles
     timerCard: {
       backgroundColor: colors.card,
       borderRadius: 12,
@@ -933,39 +1101,11 @@ const makeStyles = (colors: Colors) =>
       fontVariant: ["tabular-nums"],
     },
 
-    timerPresets: {
-      flexDirection: "row",
-      gap: 10,
-      marginBottom: 16,
-    },
-
-    timerPreset: {
-      paddingVertical: 8,
-      paddingHorizontal: 14,
-      borderRadius: 8,
-      backgroundColor: colors.background,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-
-    timerPresetActive: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
-    },
-
-    timerPresetText: {
-      color: colors.muted,
-      fontWeight: "bold",
-    },
-
-    timerPresetTextActive: {
-      color: "#fff",
-    },
-
     timerActions: {
       flexDirection: "row",
       gap: 8,
       width: "100%",
+      marginTop: 14,
     },
 
     timerButton: {

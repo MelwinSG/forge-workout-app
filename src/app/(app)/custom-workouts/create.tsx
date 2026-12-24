@@ -19,15 +19,19 @@ import { useAuth } from "../../../lib/auth";
 import { supabase } from "../../../lib/supabase";
 import { Exercise } from "../../../types";
 
+const REST_PRESETS = [30, 60, 90, 120];
+
 type SelectedExercise = {
   exercise: Exercise;
   target_sets: number;
   target_reps: number;
+  rest_seconds: number;
 };
 
 type RoutineExerciseRow = {
   target_sets: number;
   target_reps: number;
+  rest_seconds: number | null;
   position: number;
   exercises: Exercise | Exercise[] | null;
 };
@@ -92,7 +96,7 @@ export default function CreateCustomWorkout() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Load exercise library and, when editing, the existing routine.
+  // Load exercise library and existing routine when editing.
   useEffect(() => {
     let active = true;
 
@@ -100,15 +104,16 @@ export default function CreateCustomWorkout() {
       setLoading(true);
       setError(null);
 
-      const { data: exerciseData, error: exerciseError } = await supabase
-        .from("exercises")
-        .select("*")
-        .order("name");
+      const { data: exerciseData, error: exerciseError } =
+        await supabase
+          .from("exercises")
+          .select("*")
+          .order("name");
 
       if (!active) return;
 
       if (exerciseError) {
-        setError(exerciseError.message);
+        setError(getFriendlyErrorMessage(exerciseError));
         setLoading(false);
         return;
       }
@@ -122,28 +127,32 @@ export default function CreateCustomWorkout() {
           return;
         }
 
-        const { data: routineData, error: routineError } = await supabase
-          .from("custom_workouts")
-          .select(`
-            id,
-            name,
-            description,
-            custom_workout_exercises (
-              target_sets,
-              target_reps,
-              position,
-              exercises (*)
-            )
-          `)
-          .eq("id", workoutId)
-          .eq("user_id", session.user.id)
-          .single();
+        const { data: routineData, error: routineError } =
+          await supabase
+            .from("custom_workouts")
+            .select(`
+              id,
+              name,
+              description,
+              custom_workout_exercises (
+                target_sets,
+                target_reps,
+                rest_seconds,
+                position,
+                exercises (*)
+              )
+            `)
+            .eq("id", workoutId)
+            .eq("user_id", session.user.id)
+            .single();
 
         if (!active) return;
 
         if (routineError || !routineData) {
           setError(
-            routineError?.message ?? "Could not load this routine."
+            getFriendlyErrorMessage(
+              routineError ?? "Could not load this routine."
+            )
           );
           setLoading(false);
           return;
@@ -169,6 +178,7 @@ export default function CreateCustomWorkout() {
               exercise,
               target_sets: item.target_sets,
               target_reps: item.target_reps,
+              rest_seconds: item.rest_seconds ?? 60,
             };
           })
           .filter(
@@ -204,7 +214,9 @@ export default function CreateCustomWorkout() {
     const query = search.trim().toLowerCase();
 
     return exercises.filter((exercise) => {
-      const matchesSearch = exercise.name.toLowerCase().includes(query);
+      const matchesSearch = exercise.name
+        .toLowerCase()
+        .includes(query);
 
       const matchesMuscle =
         muscleFilter === "All" ||
@@ -231,6 +243,7 @@ export default function CreateCustomWorkout() {
           exercise,
           target_sets: 3,
           target_reps: 10,
+          rest_seconds: 60,
         },
       ];
     });
@@ -259,6 +272,19 @@ export default function CreateCustomWorkout() {
                       )
                     ),
             }
+          : item
+      )
+    );
+  };
+
+  const updateRestDuration = (
+    exerciseId: string,
+    seconds: number
+  ) => {
+    setSelected((current) =>
+      current.map((item) =>
+        item.exercise.id === exerciseId
+          ? { ...item, rest_seconds: seconds }
           : item
       )
     );
@@ -304,7 +330,6 @@ export default function CreateCustomWorkout() {
 
     let savedWorkoutId = workoutId;
 
-    
     // EDIT EXISTING ROUTINE
     if (isEditing && workoutId) {
       const exerciseRows = selected.map((item, index) => ({
@@ -330,6 +355,30 @@ export default function CreateCustomWorkout() {
         return;
       }
 
+      // Save individual rest durations after the RPC
+      // has updated the routine's exercise rows.
+      const restUpdates = await Promise.all(
+        selected.map((item) =>
+          supabase
+            .from("custom_workout_exercises")
+            .update({
+              rest_seconds: item.rest_seconds,
+            })
+            .eq("workout_id", workoutId)
+            .eq("exercise_id", item.exercise.id)
+        )
+      );
+
+      const restError = restUpdates.find(
+        (result) => result.error
+      )?.error;
+
+      if (restError) {
+        setError(getFriendlyErrorMessage(restError));
+        setSaving(false);
+        return;
+      }
+
       setSaving(false);
 
       router.replace({
@@ -340,19 +389,22 @@ export default function CreateCustomWorkout() {
       return;
     } else {
       // CREATE NEW ROUTINE
-      const { data: workout, error: workoutError } = await supabase
-        .from("custom_workouts")
-        .insert({
-          user_id: session.user.id,
-          name: name.trim(),
-          description: description.trim() || null,
-        })
-        .select("id")
-        .single();
+      const { data: workout, error: workoutError } =
+        await supabase
+          .from("custom_workouts")
+          .insert({
+            user_id: session.user.id,
+            name: name.trim(),
+            description: description.trim() || null,
+          })
+          .select("id")
+          .single();
 
       if (workoutError || !workout) {
         setError(
-          workoutError?.message ?? "Could not create routine."
+          getFriendlyErrorMessage(
+            workoutError ?? "Could not create routine."
+          )
         );
         setSaving(false);
         return;
@@ -361,20 +413,20 @@ export default function CreateCustomWorkout() {
       savedWorkoutId = workout.id;
     }
 
-
     if (!savedWorkoutId) {
       setError("Could not identify the saved routine.");
       setSaving(false);
       return;
     }
 
-    // Insert the current exercise list.
+    // Insert exercises with their individual rest durations.
     const exerciseRows = selected.map((item, index) => ({
       workout_id: savedWorkoutId,
       exercise_id: item.exercise.id,
       position: index,
       target_sets: item.target_sets,
       target_reps: item.target_reps,
+      rest_seconds: item.rest_seconds,
     }));
 
     const { error: exerciseError } = await supabase
@@ -382,8 +434,7 @@ export default function CreateCustomWorkout() {
       .insert(exerciseRows);
 
     if (exerciseError) {
-      // If creating a new routine failed, remove its parent row.
-      // For edits, the previous exercise list has already been replaced.
+      // Remove the new routine if its exercises could not be saved.
       if (!isEditing) {
         await supabase
           .from("custom_workouts")
@@ -392,7 +443,7 @@ export default function CreateCustomWorkout() {
           .eq("user_id", session.user.id);
       }
 
-      setError(exerciseError.message);
+      setError(getFriendlyErrorMessage(exerciseError));
       setSaving(false);
       return;
     }
@@ -472,7 +523,10 @@ export default function CreateCustomWorkout() {
             )}
 
             {selected.map((item, index) => (
-              <View key={item.exercise.id} style={styles.selectedCard}>
+              <View
+                key={item.exercise.id}
+                style={styles.selectedCard}
+              >
                 <View style={styles.selectedHeader}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.cardTitle}>
@@ -552,10 +606,51 @@ export default function CreateCustomWorkout() {
                     </Pressable>
                   </View>
                 </View>
+
+                <View style={styles.restSection}>
+                  <Text style={styles.targetLabel}>
+                    Rest duration
+                  </Text>
+
+                  <View style={styles.restOptions}>
+                    {REST_PRESETS.map((seconds) => {
+                      const active =
+                        item.rest_seconds === seconds;
+
+                      return (
+                        <Pressable
+                          key={seconds}
+                          style={[
+                            styles.restOption,
+                            active && styles.restOptionActive,
+                          ]}
+                          onPress={() =>
+                            updateRestDuration(
+                              item.exercise.id,
+                              seconds
+                            )
+                          }
+                        >
+                          <Text
+                            style={[
+                              styles.restOptionText,
+                              active &&
+                                styles.restOptionTextActive,
+                            ]}
+                          >
+                            {seconds}s
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
               </View>
             ))}
 
-            <Text style={styles.sectionTitle}>Exercise library</Text>
+            <Text style={styles.sectionTitle}>
+              Exercise library
+            </Text>
 
             <View style={styles.searchContainer}>
               <Text style={styles.searchIcon}>⌕</Text>
@@ -620,7 +715,9 @@ export default function CreateCustomWorkout() {
               />
             )}
 
-            {error && <Text style={styles.error}>{error}</Text>}
+            {error && (
+              <Text style={styles.error}>{error}</Text>
+            )}
           </View>
         }
         renderItem={({ item }) => {
@@ -840,6 +937,35 @@ const makeStyles = (colors: Colors) =>
     orderText: {
       color: colors.text,
       fontWeight: "800",
+    },
+    restSection: {
+      marginTop: 14,
+    },
+    restOptions: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      marginTop: 8,
+    },
+    restOption: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      paddingVertical: 8,
+      paddingHorizontal: 14,
+    },
+    restOptionActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    restOptionText: {
+      color: colors.muted,
+      fontSize: 12,
+      fontWeight: "700",
+    },
+    restOptionTextActive: {
+      color: colors.onPrimary,
     },
     searchContainer: {
       flexDirection: "row",

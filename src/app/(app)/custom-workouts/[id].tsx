@@ -25,6 +25,7 @@ type Routine = {
     position: number;
     target_sets: number;
     target_reps: number;
+    rest_seconds: number;
     exercises: {
       id: string;
       name: string;
@@ -68,6 +69,7 @@ export default function CustomWorkoutDetail() {
             position,
             target_sets,
             target_reps,
+            rest_seconds,
             exercises (
               id,
               name,
@@ -197,6 +199,31 @@ export default function CustomWorkoutDetail() {
           weight_kg: 0,
         }))
       );
+
+      const restRows = [...workout.custom_workout_exercises]
+  .sort((a, b) => a.position - b.position)
+  .filter((item) => item.exercises)
+  .map((item) => ({
+    session_id: ws.id,
+    exercise_id: item.exercises!.id,
+    exercise_position: item.position,
+    rest_seconds: item.rest_seconds ?? 60,
+  }));
+
+const { error: restError } = await supabase
+  .from("workout_session_exercises")
+  .insert(restRows);
+
+if (restError) {
+  await supabase
+    .from("workout_sessions")
+    .delete()
+    .eq("id", ws.id);
+
+  setBusy(false);
+  Alert.alert("Could not prepare workout", restError.message);
+  return;
+}
 
     const { error: setsError } = await supabase
       .from("set_logs")
