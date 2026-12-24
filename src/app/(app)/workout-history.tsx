@@ -1,8 +1,10 @@
+
 import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,6 +15,19 @@ import { Colors, useTheme, useThemedStyles } from "../../constants/theme";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 
+type WorkoutHistorySet = {
+  id: string;
+  exercise_position: number;
+  set_number: number;
+  reps: number;
+  weight_kg: number;
+  completed: boolean;
+  exercises: {
+    name: string;
+    equipment: string;
+  } | null;
+};
+
 type WorkoutHistoryItem = {
   id: string;
   started_at: string;
@@ -20,10 +35,7 @@ type WorkoutHistoryItem = {
   status: "in_progress" | "completed";
   plan_days: { name: string } | null;
   custom_workouts: { name: string } | null;
-  set_logs: {
-    id: string;
-    completed: boolean;
-  }[];
+  set_logs: WorkoutHistorySet[];
 };
 
 function formatDuration(seconds: number) {
@@ -79,6 +91,7 @@ export default function WorkoutHistoryScreen() {
   const [workouts, setWorkouts] = useState<WorkoutHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [expandedWorkoutId, setExpandedWorkoutId] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -103,7 +116,15 @@ export default function WorkoutHistoryScreen() {
             status,
             plan_days(name),
             custom_workouts(name),
-            set_logs(id, completed)
+            set_logs(
+              id,
+              exercise_position,
+              set_number,
+              reps,
+              weight_kg,
+              completed,
+              exercises(name, equipment)
+            )
           `)
           .eq("user_id", session.user.id)
           .eq("status", "completed")
@@ -226,6 +247,7 @@ export default function WorkoutHistoryScreen() {
       {loading ? (
         <View style={styles.stateCard}>
           <ActivityIndicator color={colors.primary} size="large" />
+
           <Text style={styles.stateText}>
             Loading your workout history...
           </Text>
@@ -266,83 +288,211 @@ export default function WorkoutHistoryScreen() {
             workout.plan_days?.name ??
             "Workout";
 
-          const completedSets = (
-            workout.set_logs ?? []
-          ).filter((set) => set.completed).length;
+          const orderedSets = [...(workout.set_logs ?? [])].sort(
+            (a, b) =>
+              a.exercise_position - b.exercise_position ||
+              a.set_number - b.set_number
+          );
+
+          const completedSets = orderedSets.filter(
+            (set) => set.completed
+          ).length;
 
           const durationSeconds = getDurationSeconds(
             workout.started_at,
             workout.completed_at
           );
 
+          const isExpanded = expandedWorkoutId === workout.id;
+
+          const exerciseGroups = new Map<
+            number,
+            WorkoutHistorySet[]
+          >();
+
+          orderedSets.forEach((set) => {
+            const existing =
+              exerciseGroups.get(set.exercise_position) ?? [];
+
+            existing.push(set);
+            exerciseGroups.set(set.exercise_position, existing);
+          });
+
           return (
             <View key={workout.id} style={styles.workoutCard}>
-              <View style={styles.workoutTop}>
-                <View style={styles.workoutIcon}>
-                  <Ionicons
-                    name="barbell-outline"
-                    size={22}
-                    color={colors.primary}
-                  />
+              {/* WORKOUT HEADER */}
+
+              <Pressable
+                onPress={() =>
+                  setExpandedWorkoutId(
+                    isExpanded ? null : workout.id
+                  )
+                }
+                accessibilityRole="button"
+                accessibilityLabel={`${workoutName}, ${isExpanded ? "collapse" : "expand"} workout details`}
+              >
+                <View style={styles.workoutTop}>
+                  <View style={styles.workoutIcon}>
+                    <Ionicons
+                      name="barbell-outline"
+                      size={22}
+                      color={colors.primary}
+                    />
+                  </View>
+
+                  <View style={styles.workoutInfo}>
+                    <Text style={styles.workoutName}>
+                      {workoutName}
+                    </Text>
+
+                    <Text style={styles.workoutDate}>
+                      {formatDate(workout.started_at)}
+                    </Text>
+                  </View>
+
+                  <View style={styles.completedBadge}>
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={15}
+                      color={colors.primary}
+                    />
+
+                    <Text style={styles.completedText}>
+                      DONE
+                    </Text>
+                  </View>
                 </View>
 
-                <View style={styles.workoutInfo}>
-                  <Text style={styles.workoutName}>
-                    {workoutName}
-                  </Text>
+                <View style={styles.divider} />
 
-                  <Text style={styles.workoutDate}>
-                    {formatDate(workout.started_at)}
-                  </Text>
+                <View style={styles.workoutStats}>
+                  <View style={styles.workoutStat}>
+                    <Ionicons
+                      name="checkmark-done-outline"
+                      size={16}
+                      color={colors.muted}
+                    />
+
+                    <Text style={styles.workoutStatText}>
+                      {completedSets} sets
+                    </Text>
+                  </View>
+
+                  <View style={styles.workoutStat}>
+                    <Ionicons
+                      name="time-outline"
+                      size={16}
+                      color={colors.muted}
+                    />
+
+                    <Text style={styles.workoutStatText}>
+                      {formatDuration(durationSeconds)}
+                    </Text>
+                  </View>
+
+                  <View style={styles.expandIndicator}>
+                    <Ionicons
+                      name={
+                        isExpanded ? "chevron-up" : "chevron-down"
+                      }
+                      size={19}
+                      color={colors.primary}
+                    />
+                  </View>
                 </View>
+              </Pressable>
 
-                <View style={styles.completedBadge}>
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={15}
-                    color={colors.primary}
-                  />
+              {/* EXPANDED EXERCISE DETAILS */}
 
-                  <Text style={styles.completedText}>
-                    DONE
+              {isExpanded && (
+                <View style={styles.expandedDetails}>
+                  <View style={styles.expandedDivider} />
+
+                  <Text style={styles.detailsHeading}>
+                    EXERCISE BREAKDOWN
                   </Text>
+
+                  {Array.from(exerciseGroups.entries()).map(
+                    ([position, exerciseSets], index) => {
+                      const exercise = exerciseSets[0]?.exercises;
+
+                      const exerciseCompleted = exerciseSets.filter(
+                        (set) => set.completed
+                      ).length;
+
+                      return (
+                        <View
+                          key={position}
+                          style={styles.historyExercise}
+                        >
+                          <View style={styles.historyExerciseHeader}>
+                            <View style={styles.exerciseNameContainer}>
+                              <Text style={styles.historyExerciseName}>
+                                {index + 1}. {exercise?.name ?? "Exercise"}
+                              </Text>
+
+                              {!!exercise?.equipment && (
+                                <Text style={styles.historyEquipment}>
+                                  {exercise.equipment}
+                                </Text>
+                              )}
+                            </View>
+
+                            <Text style={styles.historySetCount}>
+                              {exerciseCompleted}/{exerciseSets.length}
+                            </Text>
+                          </View>
+
+                          {exerciseSets.map((set) => (
+                            <View
+                              key={set.id}
+                              style={styles.historySetRow}
+                            >
+                              <Text style={styles.historySetNumber}>
+                                Set {set.set_number}
+                              </Text>
+
+                              <Text style={styles.historySetDetails}>
+                                {set.weight_kg} kg × {set.reps} reps
+                              </Text>
+
+                              <Ionicons
+                                name={
+                                  set.completed
+                                    ? "checkmark-circle"
+                                    : "ellipse-outline"
+                                }
+                                size={19}
+                                color={
+                                  set.completed
+                                    ? colors.primary
+                                    : colors.muted
+                                }
+                              />
+                            </View>
+                          ))}
+                        </View>
+                      );
+                    }
+                  )}
+
+                  {orderedSets.length === 0 && (
+                    <Text style={styles.noExerciseDetails}>
+                      No exercise details available.
+                    </Text>
+                  )}
                 </View>
-              </View>
-
-              <View style={styles.divider} />
-
-              <View style={styles.workoutStats}>
-                <View style={styles.workoutStat}>
-                  <Ionicons
-                    name="checkmark-done-outline"
-                    size={16}
-                    color={colors.muted}
-                  />
-
-                  <Text style={styles.workoutStatText}>
-                    {completedSets} sets
-                  </Text>
-                </View>
-
-                <View style={styles.workoutStat}>
-                  <Ionicons
-                    name="time-outline"
-                    size={16}
-                    color={colors.muted}
-                  />
-
-                  <Text style={styles.workoutStatText}>
-                    {formatDuration(durationSeconds)}
-                  </Text>
-                </View>
-              </View>
+              )}
             </View>
           );
         })
       )}
 
+      {/* FOOTER */}
+
       <View style={styles.footer}>
         <Text style={styles.footerBrand}>FORGE</Text>
+
         <Text style={styles.footerText}>
           CONSISTENCY BUILDS STRENGTH.
         </Text>
@@ -501,6 +651,7 @@ const makeStyles = (colors: Colors) =>
 
     workoutStats: {
       flexDirection: "row",
+      alignItems: "center",
       gap: 20,
     },
 
@@ -514,6 +665,91 @@ const makeStyles = (colors: Colors) =>
       color: colors.muted,
       fontSize: 11,
       fontWeight: "600",
+    },
+
+    expandIndicator: {
+      marginLeft: "auto",
+    },
+
+    expandedDetails: {
+      marginTop: 2,
+    },
+
+    expandedDivider: {
+      height: 1,
+      backgroundColor: colors.border,
+      marginBottom: 16,
+    },
+
+    detailsHeading: {
+      color: colors.primary,
+      fontSize: 9,
+      fontWeight: "900",
+      letterSpacing: 1.2,
+      marginBottom: 15,
+    },
+
+    historyExercise: {
+      marginBottom: 17,
+    },
+
+    historyExerciseHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginBottom: 10,
+      gap: 8,
+    },
+
+    exerciseNameContainer: {
+      flex: 1,
+    },
+
+    historyExerciseName: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: "800",
+    },
+
+    historyEquipment: {
+      color: colors.muted,
+      fontSize: 10,
+      marginTop: 3,
+    },
+
+    historySetCount: {
+      color: colors.muted,
+      fontSize: 10,
+      fontWeight: "700",
+    },
+
+    historySetRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.surface,
+      borderRadius: 9,
+      paddingHorizontal: 11,
+      paddingVertical: 10,
+      marginBottom: 6,
+    },
+
+    historySetNumber: {
+      color: colors.muted,
+      fontSize: 11,
+      width: 48,
+      fontWeight: "700",
+    },
+
+    historySetDetails: {
+      color: colors.text,
+      fontSize: 12,
+      fontWeight: "700",
+      flex: 1,
+    },
+
+    noExerciseDetails: {
+      color: colors.muted,
+      fontSize: 11,
+      paddingBottom: 10,
     },
 
     stateCard: {
