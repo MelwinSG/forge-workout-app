@@ -39,6 +39,38 @@ type RoutineData = {
   custom_workout_exercises: RoutineExerciseRow[];
 };
 
+function getFriendlyErrorMessage(error: unknown): string {
+  const message =
+    typeof error === "object" && error !== null && "message" in error
+      ? String(error.message)
+      : error instanceof Error
+        ? error.message
+        : String(error ?? "");
+
+  const normalized = message.toLowerCase();
+
+  if (
+    normalized.includes("unknownhostexception") ||
+    normalized.includes("unable to resolve host") ||
+    normalized.includes("fetch failed") ||
+    normalized.includes("network request failed") ||
+    normalized.includes("failed to fetch") ||
+    normalized.includes("networkerror") ||
+    normalized.includes("network error")
+  ) {
+    return "No internet connection. Check your Wi-Fi or mobile data and try again.";
+  }
+
+  if (
+    normalized.includes("timeout") ||
+    normalized.includes("timed out")
+  ) {
+    return "The connection is taking too long. Please try again.";
+  }
+
+  return "Something went wrong. Please try again.";
+}
+
 export default function CreateCustomWorkout() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const workoutId = Array.isArray(id) ? id[0] : id;
@@ -272,39 +304,40 @@ export default function CreateCustomWorkout() {
 
     let savedWorkoutId = workoutId;
 
+    
     // EDIT EXISTING ROUTINE
     if (isEditing && workoutId) {
-      const { data: updatedWorkout, error: updateError } = await supabase
-        .from("custom_workouts")
-        .update({
-          name: name.trim(),
-          description: description.trim() || null,
-        })
-        .eq("id", workoutId)
-        .eq("user_id", session.user.id)
-        .select("id")
-        .maybeSingle();
+      const exerciseRows = selected.map((item, index) => ({
+        exercise_id: item.exercise.id,
+        position: index,
+        target_sets: item.target_sets,
+        target_reps: item.target_reps,
+      }));
 
-      if (updateError || !updatedWorkout) {
-        setError(
-          updateError?.message ??
-            "Could not update this routine. Check your permissions."
-        );
+      const { error: updateError } = await supabase.rpc(
+        "update_custom_workout_with_exercises",
+        {
+          p_workout_id: workoutId,
+          p_name: name.trim(),
+          p_description: description.trim() || null,
+          p_exercises: exerciseRows,
+        }
+      );
+
+      if (updateError) {
+        setError(getFriendlyErrorMessage(updateError));
         setSaving(false);
         return;
       }
 
-      // Remove the old exercise list before inserting the updated list.
-      const { error: deleteError } = await supabase
-        .from("custom_workout_exercises")
-        .delete()
-        .eq("workout_id", workoutId);
+      setSaving(false);
 
-      if (deleteError) {
-        setError(deleteError.message);
-        setSaving(false);
-        return;
-      }
+      router.replace({
+        pathname: "/custom-workouts/[id]",
+        params: { id: workoutId },
+      });
+
+      return;
     } else {
       // CREATE NEW ROUTINE
       const { data: workout, error: workoutError } = await supabase
@@ -327,6 +360,7 @@ export default function CreateCustomWorkout() {
 
       savedWorkoutId = workout.id;
     }
+
 
     if (!savedWorkoutId) {
       setError("Could not identify the saved routine.");

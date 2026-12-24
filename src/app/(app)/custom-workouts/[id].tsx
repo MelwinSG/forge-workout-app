@@ -129,47 +129,35 @@ export default function CustomWorkoutDetail() {
     );
   };
 
+  
   const confirmDelete = async () => {
     if (!workout || !session?.user.id || busy) return;
 
     setBusy(true);
 
-    // Delete the routine's exercise associations first.
-    const { error: exercisesError } = await supabase
-      .from("custom_workout_exercises")
-      .delete()
-      .eq("workout_id", workout.id);
+    const { error: deleteError } = await supabase.rpc(
+      "delete_custom_workout",
+      {
+        p_workout_id: workout.id,
+      }
+    );
 
-    if (exercisesError) {
+    if (deleteError) {
       setBusy(false);
-      Alert.alert("Delete failed", exercisesError.message);
-      return;
-    }
-
-    // Delete only the current user's routine.
-    const { data: deletedWorkout, error: deleteError } = await supabase
-      .from("custom_workouts")
-      .delete()
-      .eq("id", workout.id)
-      .eq("user_id", session.user.id)
-      .select("id")
-      .maybeSingle();
-
-    if (deleteError || !deletedWorkout) {
-      setBusy(false);
-      Alert.alert(
-        "Delete failed",
-        deleteError?.message ?? "Could not delete this routine."
-      );
+      Alert.alert("Delete failed", deleteError.message);
       return;
     }
 
     setBusy(false);
 
-    Alert.alert("Routine deleted", "Your routine was deleted successfully.");
+    Alert.alert(
+      "Routine deleted",
+      "Your routine was deleted successfully."
+    );
 
     router.replace("/custom-workouts");
   };
+
 
   const startWorkout = async () => {
     if (!session || !workout || busy) return;
