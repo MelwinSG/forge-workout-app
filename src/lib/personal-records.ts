@@ -26,10 +26,16 @@ type RecordSession = {
   }[];
 };
 
-export function calculatePersonalRecords(
+export type PersonalRecordSummary = {
+  records: PersonalRecord[];
+  improvements: number;
+};
+
+export function calculatePersonalRecordSummary(
   sessions: RecordSession[]
-): PersonalRecord[] {
+): PersonalRecordSummary {
   const records = new Map<string, PersonalRecord>();
+  let improvements = 0;
 
   const orderedSessions = [...sessions].sort(
     (a, b) =>
@@ -38,9 +44,17 @@ export function calculatePersonalRecords(
   );
 
   for (const session of orderedSessions) {
-    const achievedAt =
-      session.completed_at ?? session.started_at;
+    const sessionBest = new Map<
+      string,
+      {
+        weight: number;
+        exerciseName: string;
+        primaryMuscle: MuscleGroup;
+        secondaryMuscles: MuscleGroup[];
+      }
+    >();
 
+    // Find the best completed set for each exercise in this workout.
     for (const set of session.set_logs ?? []) {
       if (
         !set.completed ||
@@ -57,23 +71,57 @@ export function calculatePersonalRecords(
         continue;
       }
 
-      const previousRecord = records.get(set.exercise_id);
+      const existing = sessionBest.get(set.exercise_id);
 
-      if (!previousRecord || weight > previousRecord.currentBest) {
-        records.set(set.exercise_id, {
-          exerciseId: set.exercise_id,
+      if (!existing || weight > existing.weight) {
+        sessionBest.set(set.exercise_id, {
+          weight,
           exerciseName: set.exercises.name,
-          currentBest: weight,
-          previousBest: previousRecord?.currentBest ?? null,
-          achievedAt,
           primaryMuscle: set.exercises.primary_muscle,
           secondaryMuscles: set.exercises.secondary_muscles ?? [],
         });
       }
     }
+
+    const achievedAt = session.completed_at ?? session.started_at;
+
+    // Compare each exercise's workout best against its previous workout best.
+    for (const [exerciseId, best] of sessionBest) {
+      const previousRecord = records.get(exerciseId);
+
+      if (
+        previousRecord &&
+        best.weight <= previousRecord.currentBest
+      ) {
+        continue;
+      }
+
+      if (previousRecord) {
+        improvements += 1;
+      }
+
+      records.set(exerciseId, {
+        exerciseId,
+        exerciseName: best.exerciseName,
+        currentBest: best.weight,
+        previousBest: previousRecord?.currentBest ?? null,
+        achievedAt,
+        primaryMuscle: best.primaryMuscle,
+        secondaryMuscles: best.secondaryMuscles,
+      });
+    }
   }
 
-  return Array.from(records.values()).sort(
-    (a, b) => b.achievedAt.localeCompare(a.achievedAt)
-  );
+  return {
+    records: Array.from(records.values()).sort(
+      (a, b) => b.achievedAt.localeCompare(a.achievedAt)
+    ),
+    improvements,
+  };
+}
+
+export function calculatePersonalRecords(
+  sessions: RecordSession[]
+): PersonalRecord[] {
+  return calculatePersonalRecordSummary(sessions).records;
 }

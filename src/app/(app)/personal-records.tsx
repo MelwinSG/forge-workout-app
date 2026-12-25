@@ -20,7 +20,7 @@ import {
   type PersonalRecord,
 } from "../../lib/personal-records";
 
-type RecordFilter = "all" | "first" | "improved";
+type RecordFilter = "all records" | "not improved yet" | "improved";
 
 export default function PersonalRecordsScreen() {
   const { colors } = useTheme();
@@ -31,7 +31,7 @@ export default function PersonalRecordsScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<RecordFilter>("all");
+  const [filter, setFilter] = useState<RecordFilter>("all records");
 
   const [selectedMuscles, setSelectedMuscles] = useState<MuscleGroup[]>([]);
 
@@ -123,8 +123,8 @@ const toggleMuscle = (muscle: MuscleGroup) => {
       .includes(search.trim().toLowerCase());
 
     const matchesFilter =
-      filter === "all" ||
-      (filter === "first" && record.previousBest === null) ||
+      filter === "all records" ||
+      (filter === "not improved yet" && record.previousBest === null) ||
       (filter === "improved" && record.previousBest !== null);
 
       const matchesMuscle =
@@ -137,8 +137,8 @@ const toggleMuscle = (muscle: MuscleGroup) => {
   });
 
   const filters: { label: string; value: RecordFilter }[] = [
-    { label: "All Records", value: "all" },
-    { label: "First Records", value: "first" },
+    { label: "All Records", value: "all records" },
+    { label: "Not Improved Yet", value: "not improved yet" },
     { label: "Improved", value: "improved" },
   ];
 
@@ -404,7 +404,7 @@ const toggleMuscle = (muscle: MuscleGroup) => {
           <Pressable
             onPress={() => {
               setSearch("");
-              setFilter("all");
+              setFilter("all records");
               setSelectedMuscles([]);
             }}
             style={[styles.resetButton, { backgroundColor: colors.primary }]}
@@ -491,7 +491,7 @@ const toggleMuscle = (muscle: MuscleGroup) => {
 
                 <Text style={[styles.comparisonValue, { color: colors.text }]}>
                   {record.previousBest === null
-                    ? "First record"
+                    ? "No previous record"
                     : `${record.previousBest} kg`}
                 </Text>
               </View>

@@ -13,6 +13,7 @@ import {
 import { useTheme } from "../../constants/theme";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
+import { calculatePersonalRecordSummary } from "../../lib/personal-records";
 
 type WorkoutSession = {
   id: string;
@@ -407,42 +408,6 @@ function getStreak(sessions: WorkoutSession[]) {
   return streak;
 }
 
-function countWeightRecords(sessions: WorkoutSession[]) {
-  const bestWeights = new Map<string, number>();
-  let records = 0;
-
-  const orderedSessions = [...sessions].sort(
-    (a, b) =>
-      new Date(a.started_at).getTime() -
-      new Date(b.started_at).getTime()
-  );
-
-  for (const session of orderedSessions) {
-    const completedSets = (session.set_logs ?? []).filter(
-      (set) =>
-        set.completed &&
-        set.exercise_id &&
-        set.weight_kg !== null &&
-        Number.isFinite(Number(set.weight_kg)) &&
-        Number(set.weight_kg) > 0
-    );
-
-    for (const set of completedSets) {
-      const weight = Number(set.weight_kg);
-      const previousBest = bestWeights.get(set.exercise_id);
-
-      if (previousBest === undefined || weight > previousBest) {
-        if (previousBest !== undefined) {
-          records += 1;
-        }
-
-        bestWeights.set(set.exercise_id, weight);
-      }
-    }
-  }
-
-  return records;
-}
 
 export default function ProgressScreen() {
   const { colors } = useTheme();
@@ -510,12 +475,18 @@ export default function ProgressScreen() {
             0
           );
 
-          const nextStats: ProgressStats = {
-            workouts: workouts.length,
-            hours: formatHours(totalSeconds),
-            streak: getStreak(workouts),
-            records: countWeightRecords(workouts),
-          };
+          const recordSummary = calculatePersonalRecordSummary(
+  workouts as unknown as Parameters<
+    typeof calculatePersonalRecordSummary
+  >[0]
+);
+
+const nextStats: ProgressStats = {
+  workouts: workouts.length,
+  hours: formatHours(totalSeconds),
+  streak: getStreak(workouts),
+  records: recordSummary.improvements,
+};
 
           const nextWeeklyStats = calculateWeeklyStats(workouts);
           const nextMuscleDistribution = calculateMuscleDistribution(workouts);
