@@ -18,6 +18,7 @@ import {
   type MuscleSetLog,
 } from "../../../lib/muscle-progression";
 import { label } from "../../../constants/muscles";
+import { getLevelProgress } from "../../../lib/player-progression";
 
 type WorkoutSet = {
   id: string;
@@ -158,13 +159,11 @@ export default function WorkoutCompletedScreen() {
     1,
     getNumber(params.previousPlayerLevel) || 1,
   );
-  const levelBaseXp = 25 * (playerLevel - 1) * (playerLevel + 2);
-  const nextLevelXp = 100 + (playerLevel - 1) * 50;
-  const xpIntoLevel = Math.max(0, playerTotalXp - levelBaseXp);
-  const levelProgress = Math.min(
-    100,
-    Math.round((xpIntoLevel / nextLevelXp) * 100),
-  );
+  const {
+    xpIntoLevel,
+    xpForNextLevel: nextLevelXp,
+    percentage: levelProgress,
+  } = getLevelProgress(playerTotalXp, playerLevel);
   const didLevelUp = playerLevel > previousPlayerLevel;
 
   // Group sets by exercise position.
