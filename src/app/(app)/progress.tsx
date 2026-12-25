@@ -17,6 +17,7 @@ import { supabase } from "../../lib/supabase";
 import { calculatePersonalRecordSummary } from "../../lib/personal-records";
 import { calculateProgressiveOverload } from "../../lib/progressive-overload";
 import { calculateTrainingInsights } from "../../lib/training-insights";
+import { calculateMonthlyFitnessReview } from "../../lib/monthly-fitness-review";
 
 type WorkoutSession = {
   id: string;
@@ -587,6 +588,11 @@ export default function ProgressScreen() {
         : total;
     },
     0
+  );
+
+  const monthlyReview = useMemo(
+    () => calculateMonthlyFitnessReview(workouts, calendarMonth),
+    [workouts, calendarMonth]
   );
 
   const selectedWorkoutCount = selectedDate
@@ -1971,6 +1977,78 @@ insightDescription: {
               <Text style={styles.weeklyLabel}>Workouts</Text>
             </View>
           </View>
+        </View>
+      )}
+
+      {/* MONTHLY FITNESS REVIEW */}
+      {!loading && !error && (
+        <View style={styles.muscleCard}>
+          <View style={styles.weeklyHeader}>
+            <Text style={styles.cardTitle}>Monthly fitness review</Text>
+            <Ionicons
+              name="stats-chart-outline"
+              size={21}
+              color={colors.primary}
+            />
+          </View>
+
+          <Text style={styles.cardDescription}>
+            Your summary for {monthlyReview.monthLabel}, compared with the previous month.
+          </Text>
+
+          <View style={styles.weeklyStatsRow}>
+            <View style={styles.weeklyStat}>
+              <Text style={styles.weeklyValue}>
+                {monthlyReview.current.workouts}
+              </Text>
+              <Text style={styles.weeklyLabel}>Workouts</Text>
+              <Text style={styles.weeklyComparison}>
+                {monthlyReview.change.workouts > 0 ? "+" : ""}
+                {monthlyReview.change.workouts} vs previous
+              </Text>
+            </View>
+
+            <View style={styles.weeklyStat}>
+              <Text style={styles.weeklyValue}>
+                {monthlyReview.current.activeDays}
+              </Text>
+              <Text style={styles.weeklyLabel}>Active days</Text>
+              <Text style={styles.weeklyComparison}>
+                {monthlyReview.change.activeDays > 0 ? "+" : ""}
+                {monthlyReview.change.activeDays} vs previous
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.weeklyStatsRow}>
+            <View style={styles.weeklyStat}>
+              <Text style={styles.weeklyValue}>
+                {monthlyReview.current.completedSets}
+              </Text>
+              <Text style={styles.weeklyLabel}>Completed sets</Text>
+              <Text style={styles.weeklyComparison}>
+                {monthlyReview.change.completedSets > 0 ? "+" : ""}
+                {monthlyReview.change.completedSets} vs previous
+              </Text>
+            </View>
+
+            <View style={styles.weeklyStat}>
+              <Text style={styles.weeklyValue}>
+                {formatHours(monthlyReview.current.trainingSeconds)}
+              </Text>
+              <Text style={styles.weeklyLabel}>Training time</Text>
+              <Text style={styles.weeklyComparison}>
+                {monthlyReview.change.trainingSeconds > 0 ? "+" : ""}
+                {formatHours(Math.abs(monthlyReview.change.trainingSeconds))} vs previous
+              </Text>
+            </View>
+          </View>
+
+          {monthlyReview.current.workouts === 0 && (
+            <Text style={styles.cardDescription}>
+              No completed workouts recorded for this month yet.
+            </Text>
+          )}
         </View>
       )}
 
