@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -24,6 +24,10 @@ import {
   type MuscleIntelligence,
   type MuscleIntelligenceSession,
 } from "../../lib/muscle-intelligence";
+import {
+  calculateMuscleRecommendations,
+  type MuscleRecommendation,
+} from "../../lib/muscle-recommendations";
 import {
   calculateMuscleRecovery,
   getRecoveryStatusLabel,
@@ -110,6 +114,11 @@ export default function MuscleDevelopmentScreen() {
         mounted = false;
       };
     }, [session]),
+  );
+
+  const recommendations = useMemo(
+    () => calculateMuscleRecommendations(muscleIntelligence, recovery),
+    [muscleIntelligence, recovery],
   );
 
   const styles = StyleSheet.create({
@@ -254,6 +263,30 @@ export default function MuscleDevelopmentScreen() {
       fontSize: 11,
       lineHeight: 17,
     },
+    recommendationCard: {
+      backgroundColor: colors.card,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 15,
+      gap: 7,
+    },
+    recommendationTitle: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: "800",
+    },
+    recommendationReason: {
+      color: colors.muted,
+      fontSize: 11,
+      lineHeight: 17,
+    },
+    recommendationAction: {
+      color: colors.primary,
+      fontSize: 11,
+      fontWeight: "700",
+      lineHeight: 17,
+    },
     empty: {
       color: colors.muted,
       fontSize: 12,
@@ -294,6 +327,21 @@ export default function MuscleDevelopmentScreen() {
         <Text style={styles.error}>{error}</Text>
       ) : (
         <>
+          <Text style={styles.sectionTitle}>Today’s recommendations</Text>
+          <Text style={styles.sectionDescription}>
+            Suggestions based on your recent training history and recovery estimates.
+            Use them as guidance alongside your planned routine and how you feel.
+          </Text>
+          <View style={styles.grid}>
+            {recommendations.map((item: MuscleRecommendation, index: number) => (
+              <View key={`${item.muscle}-${item.priority}-${index}`} style={styles.recommendationCard}>
+                <Text style={styles.recommendationTitle}>{item.title}</Text>
+                <Text style={styles.recommendationReason}>{item.reason}</Text>
+                <Text style={styles.recommendationAction}>{item.action}</Text>
+              </View>
+            ))}
+          </View>
+
           <Text style={styles.sectionTitle}>Muscle recovery</Text>
           <Text style={styles.sectionDescription}>
             A rough estimate based on your recent completed workouts. It is not
