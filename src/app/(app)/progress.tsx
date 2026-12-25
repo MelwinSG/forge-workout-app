@@ -1,3 +1,4 @@
+
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
@@ -14,6 +15,7 @@ import { useTheme } from "../../constants/theme";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 import { calculatePersonalRecordSummary } from "../../lib/personal-records";
+import { calculateProgressiveOverload } from "../../lib/progressive-overload";
 
 type WorkoutSession = {
   id: string;
@@ -25,10 +27,10 @@ type WorkoutSession = {
     reps: number | null;
     completed: boolean;
     exercises: {
-  name: string;
-  primary_muscle: string;
-  secondary_muscles: string[] | null;
-} | null;
+      name: string;
+      primary_muscle: string;
+      secondary_muscles: string[] | null;
+    } | null;
   }[];
 };
 
@@ -54,7 +56,6 @@ type MuscleDistributionItem = {
 };
 
 type TrendMetric = "volume" | "duration" | "frequency";
-
 type TrendRange = 4 | 8 | 12;
 
 type TrendPoint = {
@@ -114,6 +115,20 @@ function formatVolume(value: number) {
   return `${Math.round(value).toLocaleString()} kg`;
 }
 
+function formatWorkoutDate(dateString: string) {
+  const date = new Date(dateString);
+
+  if (!Number.isFinite(date.getTime())) {
+    return "Unknown date";
+  }
+
+  return date.toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 function getLocalDateKey(dateString: string) {
   const date = new Date(dateString);
 
@@ -136,7 +151,9 @@ function getMonday(date: Date) {
   return monday;
 }
 
-function calculateWeeklyStats(sessions: WorkoutSession[]): WeeklyStats {
+function calculateWeeklyStats(
+  sessions: WorkoutSession[]
+): WeeklyStats {
   const now = new Date();
   const thisMonday = getMonday(now);
 
@@ -199,7 +216,6 @@ function calculateProgressTrends(
   weeks: TrendRange
 ): TrendPoint[] {
   const now = new Date();
-
   const currentMonday = getMonday(now);
 
   const firstMonday = new Date(currentMonday);
@@ -266,7 +282,9 @@ function calculateProgressTrends(
   return trends;
 }
 
-function getMonthWorkoutCounts(sessions: WorkoutSession[]) {
+function getMonthWorkoutCounts(
+  sessions: WorkoutSession[]
+) {
   const counts: Record<string, number> = {};
 
   for (const session of sessions) {
@@ -291,7 +309,10 @@ function getMonthCalendarDates(date: Date) {
 
   return [
     ...Array(startOffset).fill(null),
-    ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
+    ...Array.from(
+      { length: daysInMonth },
+      (_, index) => index + 1
+    ),
   ];
 }
 
@@ -303,7 +324,7 @@ function getMonthLabel(date: Date) {
 }
 
 function calculateMuscleDistribution(
-  sessions: WorkoutSession[],
+  sessions: WorkoutSession[]
 ): MuscleDistributionItem[] {
   const groups = {
     Chest: ["chest"],
@@ -329,7 +350,7 @@ function calculateMuscleDistribution(
 
       const primary = set.exercises.primary_muscle;
       const secondary = new Set(
-        set.exercises.secondary_muscles ?? [],
+        set.exercises.secondary_muscles ?? []
       );
 
       secondary.delete(primary);
@@ -350,7 +371,7 @@ function calculateMuscleDistribution(
 
   const totalSets = Object.values(totals).reduce(
     (sum, value) => sum + value,
-    0,
+    0
   );
 
   return Object.entries(totals).map(([name, sets]) => ({
@@ -380,7 +401,9 @@ function getStreak(sessions: WorkoutSession[]) {
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
 
-  const yesterdayKey = getLocalDateKey(yesterday.toISOString());
+  const yesterdayKey = getLocalDateKey(
+    yesterday.toISOString()
+  );
 
   if (!todayKey || !yesterdayKey) return 0;
 
@@ -408,19 +431,25 @@ function getStreak(sessions: WorkoutSession[]) {
   return streak;
 }
 
-
 export default function ProgressScreen() {
   const { colors } = useTheme();
   const { session } = useAuth();
-  const [muscleDistribution, setMuscleDistribution] = useState<MuscleDistributionItem[]>([]);
+
+  const [muscleDistribution, setMuscleDistribution] =
+    useState<MuscleDistributionItem[]>([]);
+
   const [workouts, setWorkouts] = useState<WorkoutSession[]>([]);
   const [calendarMonth, setCalendarMonth] = useState(new Date());
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(
+    null
+  );
   const [stats, setStats] = useState(initialStats);
-  const [weeklyStats, setWeeklyStats] = useState(initialWeeklyStats);
+  const [weeklyStats, setWeeklyStats] =
+    useState(initialWeeklyStats);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [trendMetric, setTrendMetric] = useState<TrendMetric>("volume");
+  const [trendMetric, setTrendMetric] =
+    useState<TrendMetric>("volume");
   const [trendRange, setTrendRange] = useState<TrendRange>(8);
 
   useFocusEffect(
@@ -432,6 +461,8 @@ export default function ProgressScreen() {
           setStats(initialStats);
           setLoading(false);
           setWorkouts([]);
+          setMuscleDistribution([]);
+          setWeeklyStats(initialWeeklyStats);
           return;
         }
 
@@ -442,30 +473,31 @@ export default function ProgressScreen() {
           const { data, error: queryError } = await supabase
             .from("workout_sessions")
             .select(`
-  id,
-  started_at,
-  completed_at,
-  set_logs (
-    exercise_id,
-    weight_kg,
-    reps,
-    completed,
-    exercises (
-      name,
-      primary_muscle,
-      secondary_muscles
-    )
-  )
-`)
+              id,
+              started_at,
+              completed_at,
+              set_logs (
+                exercise_id,
+                weight_kg,
+                reps,
+                completed,
+                exercises (
+                  name,
+                  primary_muscle,
+                  secondary_muscles
+                )
+              )
+            `)
             .eq("user_id", session.user.id)
             .eq("status", "completed")
             .order("started_at", { ascending: true });
 
           if (queryError) throw queryError;
 
-          const workouts = (data ?? []) as unknown as WorkoutSession[];
+          const loadedWorkouts =
+            (data ?? []) as unknown as WorkoutSession[];
 
-          const totalSeconds = workouts.reduce(
+          const totalSeconds = loadedWorkouts.reduce(
             (total, workout) =>
               total +
               getDurationSeconds(
@@ -475,27 +507,32 @@ export default function ProgressScreen() {
             0
           );
 
-          const recordSummary = calculatePersonalRecordSummary(
-  workouts as unknown as Parameters<
-    typeof calculatePersonalRecordSummary
-  >[0]
-);
+          const recordSummary =
+            calculatePersonalRecordSummary(
+              loadedWorkouts as unknown as Parameters<
+                typeof calculatePersonalRecordSummary
+              >[0]
+            );
 
-const nextStats: ProgressStats = {
-  workouts: workouts.length,
-  hours: formatHours(totalSeconds),
-  streak: getStreak(workouts),
-  records: recordSummary.improvements,
-};
+          const nextStats: ProgressStats = {
+            workouts: loadedWorkouts.length,
+            hours: formatHours(totalSeconds),
+            streak: getStreak(loadedWorkouts),
+            records: recordSummary.improvements,
+          };
 
-          const nextWeeklyStats = calculateWeeklyStats(workouts);
-          const nextMuscleDistribution = calculateMuscleDistribution(workouts);
+          const nextWeeklyStats =
+            calculateWeeklyStats(loadedWorkouts);
+
+          const nextMuscleDistribution =
+            calculateMuscleDistribution(loadedWorkouts);
+
           if (mounted) {
-  setWorkouts(workouts);
-  setStats(nextStats);
-  setWeeklyStats(nextWeeklyStats);
-  setMuscleDistribution(nextMuscleDistribution);
-}
+            setWorkouts(loadedWorkouts);
+            setStats(nextStats);
+            setWeeklyStats(nextWeeklyStats);
+            setMuscleDistribution(nextMuscleDistribution);
+          }
         } catch (err) {
           console.error("Progress loading error:", err);
 
@@ -522,39 +559,52 @@ const nextStats: ProgressStats = {
   );
 
   const workoutCounts = getMonthWorkoutCounts(workouts);
+  const calendarDates = getMonthCalendarDates(calendarMonth);
 
-const calendarDates = getMonthCalendarDates(calendarMonth);
-
-const activeDays = Object.keys(workoutCounts).filter((date) => {
-  const [year, month] = date.split("-").map(Number);
-
-  return (
-    year === calendarMonth.getFullYear() &&
-    month === calendarMonth.getMonth() + 1
-  );
-}).length;
-
-const monthlyWorkouts = Object.entries(workoutCounts).reduce(
-  (total, [date, count]) => {
+  const activeDays = Object.keys(workoutCounts).filter((date) => {
     const [year, month] = date.split("-").map(Number);
 
     return (
       year === calendarMonth.getFullYear() &&
       month === calendarMonth.getMonth() + 1
-    )
-      ? total + count
-      : total;
-  },
-  0
-);
+    );
+  }).length;
 
-const selectedWorkoutCount = selectedDate
-  ? workoutCounts[selectedDate] ?? 0
-  : 0;
-const progressTrends = useMemo(
-  () => calculateProgressTrends(workouts, trendRange),
-  [workouts, trendRange]
-);
+  const monthlyWorkouts = Object.entries(workoutCounts).reduce(
+    (total, [date, count]) => {
+      const [year, month] = date.split("-").map(Number);
+
+      return (
+        year === calendarMonth.getFullYear() &&
+        month === calendarMonth.getMonth() + 1
+      )
+        ? total + count
+        : total;
+    },
+    0
+  );
+
+  const selectedWorkoutCount = selectedDate
+    ? workoutCounts[selectedDate] ?? 0
+    : 0;
+
+  const progressTrends = useMemo(
+    () => calculateProgressTrends(workouts, trendRange),
+    [workouts, trendRange]
+  );
+
+  // PROGRESSIVE OVERLOAD CALCULATIONS
+  const overloadResults = useMemo(
+    () => calculateProgressiveOverload(workouts),
+    [workouts]
+  );
+
+  const overloadImprovements = overloadResults.filter(
+    (item) => item.status !== "maintained"
+  ).length;
+
+  const displayedOverloadResults = overloadResults.slice(0, 6);
+
   const styles = StyleSheet.create({
     container: {
       flex: 1,
@@ -667,184 +717,264 @@ const progressTrends = useMemo(
       marginTop: 12,
     },
     weeklyCard: {
-  backgroundColor: colors.card,
-  borderRadius: 20,
-  borderWidth: 1,
-  borderColor: colors.border,
-  padding: 19,
-  marginTop: 18,
-},
-weeklyHeader: {
-  flexDirection: "row",
-  justifyContent: "space-between",
-  alignItems: "center",
-},
-weeklyChart: {
-  height: 130,
-  flexDirection: "row",
-  alignItems: "flex-end",
-  justifyContent: "space-between",
-  marginTop: 24,
-},
-weeklyBarColumn: {
-  flex: 1,
-  alignItems: "center",
-  justifyContent: "flex-end",
-  height: "100%",
-  gap: 8,
-},
-weeklyBar: {
-  width: 15,
-  borderRadius: 8,
-  backgroundColor: colors.primary,
-},
-weeklyDay: {
-  color: colors.muted,
-  fontSize: 11,
-},
-weeklyStatsRow: {
-  flexDirection: "row",
-  justifyContent: "space-between",
-  marginTop: 24,
-  paddingTop: 18,
-  borderTopWidth: 1,
-  borderTopColor: colors.border,
-},
-weeklyStat: {
-  flex: 1,
-},
-weeklyValue: {
-  color: colors.text,
-  fontSize: 19,
-  fontWeight: "900",
-},
-weeklyLabel: {
-  color: colors.muted,
-  fontSize: 10,
-  marginTop: 5,
-},
-weeklyComparison: {
-  color: colors.muted,
-  fontSize: 12,
-  marginTop: 12,
-},
-muscleCard: {
-  backgroundColor: colors.card,
-  borderRadius: 20,
-  borderWidth: 1,
-  borderColor: colors.border,
-  padding: 19,
-  marginTop: 18,
-},
-muscleRow: {
-  marginTop: 20,
-},
-muscleHeader: {
-  flexDirection: "row",
-  justifyContent: "space-between",
-  alignItems: "center",
-  marginBottom: 9,
-},
-muscleName: {
-  color: colors.text,
-  fontSize: 13,
-  fontWeight: "700",
-},
-muscleValue: {
-  color: colors.muted,
-  fontSize: 12,
-  fontWeight: "700",
-},
-muscleTrack: {
-  height: 9,
-  backgroundColor: colors.surface,
-  borderRadius: 10,
-  overflow: "hidden",
-},
-muscleFill: {
-  height: "100%",
-  backgroundColor: colors.primary,
-  borderRadius: 10,
-},
-trendCard: {
-  backgroundColor: colors.card,
-  borderRadius: 20,
-  borderWidth: 1,
-  borderColor: colors.border,
-  padding: 19,
-  marginTop: 18,
-},
-trendSelector: {
-  flexDirection: "row",
-  backgroundColor: colors.surface,
-  borderRadius: 12,
-  padding: 4,
-  marginTop: 18,
-},
-trendOption: {
-  flex: 1,
-  paddingVertical: 10,
-  alignItems: "center",
-  borderRadius: 9,
-},
-trendOptionText: {
-  color: colors.muted,
-  fontSize: 11,
-  fontWeight: "700",
-},
-trendActiveOption: {
-  backgroundColor: colors.primary,
-},
-trendActiveText: {
-  color: "#FFFFFF",
-},
-trendChart: {
-  height: 155,
-  flexDirection: "row",
-  alignItems: "flex-end",
-  justifyContent: "space-between",
-  marginTop: 25,
-},
-trendBarColumn: {
-  flex: 1,
-  height: "100%",
-  alignItems: "center",
-  justifyContent: "flex-end",
-},
-trendBarTrack: {
-  width: 17,
-  height: 115,
-  justifyContent: "flex-end",
-  backgroundColor: colors.surface,
-  borderRadius: 9,
-  overflow: "hidden",
-},
-trendBar: {
-  width: "100%",
-  backgroundColor: colors.primary,
-  borderRadius: 9,
-},
-trendLabel: {
-  color: colors.muted,
-  fontSize: 9,
-  marginTop: 9,
-},
-trendSummary: {
-  marginTop: 20,
-  padding: 14,
-  borderRadius: 13,
-  backgroundColor: colors.surface,
-},
-trendSummaryValue: {
-  color: colors.primary,
-  fontSize: 23,
-  fontWeight: "900",
-},
-trendSummaryLabel: {
-  color: colors.muted,
-  fontSize: 11,
-  marginTop: 5,
-},
+      backgroundColor: colors.card,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 19,
+      marginTop: 18,
+    },
+    weeklyHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    weeklyChart: {
+      height: 130,
+      flexDirection: "row",
+      alignItems: "flex-end",
+      justifyContent: "space-between",
+      marginTop: 24,
+    },
+    weeklyBarColumn: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "flex-end",
+      height: "100%",
+      gap: 8,
+    },
+    weeklyBar: {
+      width: 15,
+      borderRadius: 8,
+      backgroundColor: colors.primary,
+    },
+    weeklyDay: {
+      color: colors.muted,
+      fontSize: 11,
+    },
+    weeklyStatsRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginTop: 24,
+      paddingTop: 18,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    weeklyStat: {
+      flex: 1,
+    },
+    weeklyValue: {
+      color: colors.text,
+      fontSize: 19,
+      fontWeight: "900",
+    },
+    weeklyLabel: {
+      color: colors.muted,
+      fontSize: 10,
+      marginTop: 5,
+    },
+    weeklyComparison: {
+      color: colors.muted,
+      fontSize: 12,
+      marginTop: 12,
+    },
+    muscleCard: {
+      backgroundColor: colors.card,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 19,
+      marginTop: 18,
+    },
+    muscleRow: {
+      marginTop: 20,
+    },
+    muscleHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 9,
+    },
+    muscleName: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: "700",
+    },
+    muscleValue: {
+      color: colors.muted,
+      fontSize: 12,
+      fontWeight: "700",
+    },
+    muscleTrack: {
+      height: 9,
+      backgroundColor: colors.surface,
+      borderRadius: 10,
+      overflow: "hidden",
+    },
+    muscleFill: {
+      height: "100%",
+      backgroundColor: colors.primary,
+      borderRadius: 10,
+    },
+    trendCard: {
+      backgroundColor: colors.card,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 19,
+      marginTop: 18,
+    },
+    trendSelector: {
+      flexDirection: "row",
+      backgroundColor: colors.surface,
+      borderRadius: 12,
+      padding: 4,
+      marginTop: 18,
+    },
+    trendOption: {
+      flex: 1,
+      paddingVertical: 10,
+      alignItems: "center",
+      borderRadius: 9,
+    },
+    trendOptionText: {
+      color: colors.muted,
+      fontSize: 11,
+      fontWeight: "700",
+    },
+    trendActiveOption: {
+      backgroundColor: colors.primary,
+    },
+    trendActiveText: {
+      color: "#FFFFFF",
+    },
+    trendChart: {
+      height: 155,
+      flexDirection: "row",
+      alignItems: "flex-end",
+      justifyContent: "space-between",
+      marginTop: 25,
+    },
+    trendBarColumn: {
+      flex: 1,
+      height: "100%",
+      alignItems: "center",
+      justifyContent: "flex-end",
+    },
+    trendBarTrack: {
+      width: 17,
+      height: 115,
+      justifyContent: "flex-end",
+      backgroundColor: colors.surface,
+      borderRadius: 9,
+      overflow: "hidden",
+    },
+    trendBar: {
+      width: "100%",
+      backgroundColor: colors.primary,
+      borderRadius: 9,
+    },
+    trendLabel: {
+      color: colors.muted,
+      fontSize: 9,
+      marginTop: 9,
+    },
+    trendSummary: {
+      marginTop: 20,
+      padding: 14,
+      borderRadius: 13,
+      backgroundColor: colors.surface,
+    },
+    trendSummaryValue: {
+      color: colors.primary,
+      fontSize: 23,
+      fontWeight: "900",
+    },
+    trendSummaryLabel: {
+      color: colors.muted,
+      fontSize: 11,
+      marginTop: 5,
+    },
+
+    // PROGRESSIVE OVERLOAD STYLES
+    overloadCard: {
+      backgroundColor: colors.card,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 19,
+      marginTop: 18,
+    },
+    overloadSummary: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.surface,
+      borderRadius: 14,
+      padding: 14,
+      marginTop: 17,
+    },
+    overloadSummaryValue: {
+      color: colors.primary,
+      fontSize: 25,
+      fontWeight: "900",
+    },
+    overloadSummaryLabel: {
+      color: colors.muted,
+      fontSize: 11,
+      marginTop: 4,
+    },
+    overloadItem: {
+      paddingVertical: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    overloadItemHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 10,
+    },
+    overloadExerciseName: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: "800",
+      flex: 1,
+    },
+    overloadStatus: {
+      fontSize: 10,
+      fontWeight: "800",
+    },
+    overloadComparison: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginTop: 13,
+      gap: 8,
+    },
+    overloadPerformance: {
+      flex: 1,
+      backgroundColor: colors.surface,
+      borderRadius: 11,
+      padding: 11,
+    },
+    overloadPerformanceLabel: {
+      color: colors.muted,
+      fontSize: 10,
+      marginBottom: 5,
+    },
+    overloadPerformanceValue: {
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: "800",
+    },
+    overloadDate: {
+      color: colors.muted,
+      fontSize: 10,
+      marginTop: 6,
+    },
+    overloadEmpty: {
+      alignItems: "center",
+      paddingVertical: 25,
+    },
   });
 
   return (
@@ -862,6 +992,7 @@ trendSummaryLabel: {
         celebrate your consistency.
       </Text>
 
+      {/* OVERVIEW */}
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Your overview</Text>
 
@@ -922,7 +1053,6 @@ trendSummaryLabel: {
         ) : null}
       </View>
 
-
       {/* PROGRESS TRENDS */}
       {!loading && !error && (
         <View style={styles.trendCard}>
@@ -939,7 +1069,6 @@ trendSummaryLabel: {
             Track how your training changes over time.
           </Text>
 
-          {/* METRIC SELECTOR */}
           <View style={styles.trendSelector}>
             {([
               { label: "Volume", value: "volume" },
@@ -970,7 +1099,6 @@ trendSummaryLabel: {
             })}
           </View>
 
-          {/* RANGE SELECTOR */}
           <View style={styles.trendSelector}>
             {([4, 8, 12] as const).map((range) => {
               const active = trendRange === range;
@@ -997,7 +1125,6 @@ trendSummaryLabel: {
             })}
           </View>
 
-          {/* CHART */}
           {(() => {
             const values = progressTrends.map((point) =>
               trendMetric === "volume"
@@ -1008,34 +1135,43 @@ trendSummaryLabel: {
             );
 
             const maximum = Math.max(1, ...values);
-            const total = values.reduce((sum, value) => sum + value, 0);
+            const total = values.reduce(
+              (sum, value) => sum + value,
+              0
+            );
 
             const summaryValue =
-  trendMetric === "volume"
-    ? formatVolume(total)
-    : trendMetric === "duration"
-      ? formatHours(total)
-      : `${total} workouts`;
+              trendMetric === "volume"
+                ? formatVolume(total)
+                : trendMetric === "duration"
+                  ? formatHours(total)
+                  : `${total} workouts`;
 
-const weeklyAverage = total / trendRange;
+            const weeklyAverage = total / trendRange;
 
-const averageValue =
-  trendMetric === "volume"
-    ? formatVolume(weeklyAverage)
-    : trendMetric === "duration"
-      ? formatHours(weeklyAverage)
-      : `${weeklyAverage.toFixed(1)} workouts`;
+            const averageValue =
+              trendMetric === "volume"
+                ? formatVolume(weeklyAverage)
+                : trendMetric === "duration"
+                  ? formatHours(weeklyAverage)
+                  : `${weeklyAverage.toFixed(1)} workouts`;
 
-const summaryLabel =
-  trendMetric === "volume"
-    ? "Total Training Volume"
-    : trendMetric === "duration"
-      ? "Total Training Time"
-      : "Total Completed Workouts";
+            const summaryLabel =
+              trendMetric === "volume"
+                ? "Total Training Volume"
+                : trendMetric === "duration"
+                  ? "Total Training Time"
+                  : "Total Completed Workouts";
+
             return (
               <>
                 {values.every((value) => value === 0) ? (
-                  <View style={{ paddingVertical: 35, alignItems: "center" }}>
+                  <View
+                    style={{
+                      paddingVertical: 35,
+                      alignItems: "center",
+                    }}
+                  >
                     <Ionicons
                       name="bar-chart-outline"
                       size={30}
@@ -1050,7 +1186,9 @@ const summaryLabel =
                     {progressTrends.map((point, index) => {
                       const value = values[index];
                       const height =
-                        value > 0 ? Math.max(5, (value / maximum) * 115) : 0;
+                        value > 0
+                          ? Math.max(5, (value / maximum) * 115)
+                          : 0;
 
                       return (
                         <View
@@ -1079,31 +1217,226 @@ const summaryLabel =
                   <Text style={styles.trendSummaryValue}>
                     {summaryValue}
                   </Text>
+
                   <Text style={styles.trendSummaryLabel}>
-  {summaryLabel} · Last {trendRange} weeks
-</Text>
+                    {summaryLabel} · Last {trendRange} weeks
+                  </Text>
 
-<Text
-  style={[
-    styles.trendSummaryLabel,
-    { marginTop: 10 },
-  ]}
->
-  Weekly average: {averageValue}
-</Text>
+                  <Text
+                    style={[
+                      styles.trendSummaryLabel,
+                      { marginTop: 10 },
+                    ]}
+                  >
+                    Weekly average: {averageValue}
+                  </Text>
 
-{trendMetric === "volume" && (
-  <Text style={styles.trendSummaryLabel}>
-    Weight × reps across completed weighted sets.
-  </Text>
-)}
+                  {trendMetric === "volume" && (
+                    <Text style={styles.trendSummaryLabel}>
+                      Weight × reps across completed weighted sets.
+                    </Text>
+                  )}
                 </View>
               </>
             );
           })()}
         </View>
       )}
-              {/* WEEKLY ACTIVITY */}
+
+      {/* PROGRESSIVE OVERLOAD */}
+      {!loading && !error && (
+        <View style={styles.overloadCard}>
+          <View style={styles.weeklyHeader}>
+            <Text style={styles.cardTitle}>
+              Progressive overload
+            </Text>
+
+            <Ionicons
+              name="trending-up-outline"
+              size={22}
+              color={colors.primary}
+            />
+          </View>
+
+          <Text style={styles.cardDescription}>
+            Compare your latest exercise performance with your
+            previous session.
+          </Text>
+
+          <View style={styles.overloadSummary}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.overloadSummaryValue}>
+                {overloadImprovements}
+              </Text>
+              <Text style={styles.overloadSummaryLabel}>
+                Exercises with an increase
+              </Text>
+            </View>
+
+            <View
+              style={{
+                width: 1,
+                height: 40,
+                backgroundColor: colors.border,
+                marginHorizontal: 15,
+              }}
+            />
+
+            <View style={{ flex: 1 }}>
+              <Text style={styles.overloadSummaryValue}>
+                {overloadResults.length}
+              </Text>
+              <Text style={styles.overloadSummaryLabel}>
+                Exercises compared
+              </Text>
+            </View>
+          </View>
+
+          {overloadResults.length === 0 ? (
+            <View style={styles.overloadEmpty}>
+              <Ionicons
+                name="barbell-outline"
+                size={32}
+                color={colors.muted}
+              />
+
+              <Text
+                style={[
+                  styles.cardDescription,
+                  { textAlign: "center", marginTop: 12 },
+                ]}
+              >
+                Complete at least two workouts containing the
+                same weighted exercise to see your progression.
+              </Text>
+            </View>
+          ) : (
+            <>
+              {displayedOverloadResults.map((item) => {
+                const loadIncreased =
+                  item.status === "load_increased";
+
+                const repsIncreased =
+                  item.status === "reps_increased";
+
+                const statusLabel = loadIncreased
+                  ? "LOAD INCREASED"
+                  : repsIncreased
+                    ? "REPS INCREASED"
+                    : "NO INCREASE";
+
+                const statusColor =
+                  loadIncreased || repsIncreased
+                    ? colors.primary
+                    : colors.muted;
+
+                return (
+                  <View
+                    key={item.exerciseId}
+                    style={styles.overloadItem}
+                  >
+                    <View style={styles.overloadItemHeader}>
+                      <Text style={styles.overloadExerciseName}>
+                        {item.exerciseName}
+                      </Text>
+
+                      <Text
+                        style={[
+                          styles.overloadStatus,
+                          { color: statusColor },
+                        ]}
+                      >
+                        {statusLabel}
+                      </Text>
+                    </View>
+
+                    <View style={styles.overloadComparison}>
+                      <View style={styles.overloadPerformance}>
+                        <Text
+                          style={styles.overloadPerformanceLabel}
+                        >
+                          PREVIOUS
+                        </Text>
+
+                        <Text
+                          style={styles.overloadPerformanceValue}
+                        >
+                          {item.previousWeight} kg
+                        </Text>
+
+                        <Text
+                          style={styles.overloadPerformanceLabel}
+                        >
+                          {item.previousReps} reps
+                        </Text>
+
+                        <Text style={styles.overloadDate}>
+                          {formatWorkoutDate(item.previousDate)}
+                        </Text>
+                      </View>
+
+                      <Ionicons
+                        name="arrow-forward"
+                        size={18}
+                        color={colors.muted}
+                      />
+
+                      <View style={styles.overloadPerformance}>
+                        <Text
+                          style={styles.overloadPerformanceLabel}
+                        >
+                          LATEST
+                        </Text>
+
+                        <Text
+                          style={styles.overloadPerformanceValue}
+                        >
+                          {item.currentWeight} kg
+                        </Text>
+
+                        <Text
+                          style={styles.overloadPerformanceLabel}
+                        >
+                          {item.currentReps} reps
+                        </Text>
+
+                        <Text style={styles.overloadDate}>
+                          {formatWorkoutDate(item.currentDate)}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                );
+              })}
+
+              {overloadResults.length > 6 && (
+                <Text
+                  style={[
+                    styles.cardDescription,
+                    { textAlign: "center", marginTop: 15 },
+                  ]}
+                >
+                  Showing 6 of {overloadResults.length} exercise
+                  comparisons.
+                </Text>
+              )}
+            </>
+          )}
+
+          <Text
+            style={[
+              styles.cardDescription,
+              { marginTop: 14 },
+            ]}
+          >
+            Comparisons use the best completed weighted set from
+            each exercise session. Bodyweight-only sets are not
+            included yet.
+          </Text>
+        </View>
+      )}
+
+      {/* WEEKLY ACTIVITY */}
       {!loading && !error && (
         <View style={styles.weeklyCard}>
           <View style={styles.weeklyHeader}>
@@ -1146,9 +1479,7 @@ const summaryLabel =
                       ]}
                     />
 
-                    <Text style={styles.weeklyDay}>
-                      {day}
-                    </Text>
+                    <Text style={styles.weeklyDay}>{day}</Text>
                   </View>
                 );
               }
@@ -1190,7 +1521,6 @@ const summaryLabel =
         </View>
       )}
 
-
       {/* WORKOUT FREQUENCY CALENDAR */}
       {!loading && !error && (
         <View style={styles.muscleCard}>
@@ -1210,7 +1540,6 @@ const summaryLabel =
             Your workout consistency throughout the month.
           </Text>
 
-          {/* MONTH NAVIGATION */}
           <View
             style={{
               flexDirection: "row",
@@ -1265,7 +1594,6 @@ const summaryLabel =
             </Pressable>
           </View>
 
-          {/* WEEKDAY LABELS */}
           <View
             style={{
               flexDirection: "row",
@@ -1281,15 +1609,12 @@ const summaryLabel =
                     alignItems: "center",
                   }}
                 >
-                  <Text style={styles.weeklyDay}>
-                    {day}
-                  </Text>
+                  <Text style={styles.weeklyDay}>{day}</Text>
                 </View>
               )
             )}
           </View>
 
-          {/* CALENDAR GRID */}
           <View
             style={{
               flexDirection: "row",
@@ -1347,9 +1672,7 @@ const summaryLabel =
                     <Text
                       style={{
                         color:
-                          count > 0
-                            ? "#FFFFFF"
-                            : colors.text,
+                          count > 0 ? "#FFFFFF" : colors.text,
                         fontSize: 13,
                         fontWeight:
                           count > 0 || isSelected
@@ -1365,7 +1688,6 @@ const summaryLabel =
             })}
           </View>
 
-          {/* SELECTED DATE */}
           <View
             style={{
               marginTop: 16,
@@ -1403,85 +1725,84 @@ const summaryLabel =
             )}
           </View>
 
-          {/* MONTHLY STATISTICS */}
           <View style={styles.weeklyStatsRow}>
             <View style={styles.weeklyStat}>
               <Text style={styles.weeklyValue}>
                 {activeDays}
               </Text>
-              <Text style={styles.weeklyLabel}>
-                Active days
-              </Text>
+              <Text style={styles.weeklyLabel}>Active days</Text>
             </View>
 
             <View style={styles.weeklyStat}>
               <Text style={styles.weeklyValue}>
                 {monthlyWorkouts}
               </Text>
-              <Text style={styles.weeklyLabel}>
-                Workouts
-              </Text>
+              <Text style={styles.weeklyLabel}>Workouts</Text>
             </View>
           </View>
         </View>
       )}
 
       {/* MUSCLE GROUP DISTRIBUTION */}
-{!loading && !error && (
-  <View style={styles.muscleCard}>
-    <View style={styles.weeklyHeader}>
-      <Text style={styles.cardTitle}>
-        Muscle distribution
-      </Text>
-
-      <Ionicons
-        name="fitness-outline"
-        size={21}
-        color={colors.primary}
-      />
-    </View>
-
-    <Text style={styles.cardDescription}>
-      How your completed training sets are distributed
-      across muscle groups.
-    </Text>
-
-    {muscleDistribution.every(
-      (muscle) => muscle.sets === 0,
-    ) ? (
-      <Text style={styles.cardDescription}>
-        Complete some workouts to see your training
-        distribution here.
-      </Text>
-    ) : (
-      muscleDistribution.map((muscle) => (
-        <View key={muscle.name} style={styles.muscleRow}>
-          <View style={styles.muscleHeader}>
-            <Text style={styles.muscleName}>
-              {muscle.name}
+      {!loading && !error && (
+        <View style={styles.muscleCard}>
+          <View style={styles.weeklyHeader}>
+            <Text style={styles.cardTitle}>
+              Muscle distribution
             </Text>
 
-            <Text style={styles.muscleValue}>
-              {muscle.sets} sets · {muscle.percentage}%
-            </Text>
-          </View>
-
-          <View style={styles.muscleTrack}>
-            <View
-              style={[
-                styles.muscleFill,
-                {
-                  width: `${muscle.percentage}%`,
-                },
-              ]}
+            <Ionicons
+              name="fitness-outline"
+              size={21}
+              color={colors.primary}
             />
           </View>
-        </View>
-      ))
-    )}
-  </View>
-)}
 
+          <Text style={styles.cardDescription}>
+            How your completed training sets are distributed
+            across muscle groups.
+          </Text>
+
+          {muscleDistribution.every(
+            (muscle) => muscle.sets === 0
+          ) ? (
+            <Text style={styles.cardDescription}>
+              Complete some workouts to see your training
+              distribution here.
+            </Text>
+          ) : (
+            muscleDistribution.map((muscle) => (
+              <View
+                key={muscle.name}
+                style={styles.muscleRow}
+              >
+                <View style={styles.muscleHeader}>
+                  <Text style={styles.muscleName}>
+                    {muscle.name}
+                  </Text>
+
+                  <Text style={styles.muscleValue}>
+                    {muscle.sets} sets · {muscle.percentage}%
+                  </Text>
+                </View>
+
+                <View style={styles.muscleTrack}>
+                  <View
+                    style={[
+                      styles.muscleFill,
+                      {
+                        width: `${muscle.percentage}%`,
+                      },
+                    ]}
+                  />
+                </View>
+              </View>
+            ))
+          )}
+        </View>
+      )}
+
+      {/* EXPLORE PROGRESS */}
       <Text style={styles.sectionTitle}>Explore progress</Text>
 
       <Pressable
@@ -1513,9 +1834,9 @@ const summaryLabel =
       </Pressable>
 
       <Pressable
-  style={styles.feature}
-  onPress={() => router.push("/(app)/personal-records")}
->
+        style={styles.feature}
+        onPress={() => router.push("/(app)/personal-records")}
+      >
         <View style={styles.featureIcon}>
           <Ionicons
             name="trophy-outline"
