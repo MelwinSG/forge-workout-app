@@ -788,21 +788,22 @@ export default function WorkoutScreen() {
       session?.plan_days?.name ??
       "Workout";
 
-    const { error } = await supabase
-      .from("workout_sessions")
-      .update({
-        status: "completed",
-        completed_at: new Date().toISOString(),
-        rest_status: "idle",
-        rest_ends_at: null,
-        rest_remaining_seconds: 0,
-      })
-      .eq("id", id);
+    const { data, error } = await supabase.rpc(
+      "complete_workout_and_award_xp",
+      { p_session_id: id }
+    );
 
     setBusy(false);
 
     if (error) {
       Alert.alert("Could not finish", error.message);
+      return;
+    }
+
+    const reward = Array.isArray(data) ? data[0] : data;
+
+    if (!reward) {
+      Alert.alert("Could not finish", "The workout reward response was empty.");
       return;
     }
 
@@ -815,6 +816,10 @@ export default function WorkoutScreen() {
         totalSets: String(totalSets),
         exerciseCount: String(exerciseCount),
         durationSeconds: String(durationSeconds),
+        playerXpAwarded: String(reward.xp_awarded ?? 0),
+        playerTotalXp: String(reward.total_xp ?? 0),
+        playerLevel: String(reward.level ?? 1),
+        previousPlayerLevel: String(reward.previous_level ?? 1),
       },
     });
   }
