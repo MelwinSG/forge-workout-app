@@ -87,6 +87,8 @@ export function calculateMuscleIntelligence(
   const currentPrimary = { ...currentTotals };
   const currentSecondary = { ...currentTotals };
   const previousTotals = { ...currentTotals };
+  const previousPrimary = { ...currentTotals };
+  const previousSecondary = { ...currentTotals };
   const sessionIds = Object.fromEntries(
     MUSCLE_GROUPS.map((muscle) => [muscle, new Set<string>()]),
   ) as Record<MuscleGroup, Set<string>>;
@@ -137,8 +139,8 @@ export function calculateMuscleIntelligence(
       } else if (timestamp >= previousStart) {
         addContribution(
           previousTotals,
-          { ...previousTotals },
-          { ...previousTotals },
+          previousPrimary,
+          previousSecondary,
           set,
         );
       }
