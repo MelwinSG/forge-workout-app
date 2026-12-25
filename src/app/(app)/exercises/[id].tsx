@@ -1,4 +1,4 @@
-
+import ExerciseProgressChart from "../../../components/exercise-progress-chart";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import {
@@ -336,7 +336,9 @@ export default function ExerciseDetail() {
               Bodyweight sets are included in your history.
             </Text>
           </View>
+                            {/* STRENGTH PROGRESSION CHARTS */}
 
+          <ExerciseProgressChart sessions={history.sessions} />
           {/* SESSION HISTORY */}
 
           <Text style={styles.sessionHeading}>
