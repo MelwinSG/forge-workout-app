@@ -24,6 +24,12 @@ import {
   type MuscleIntelligence,
   type MuscleIntelligenceSession,
 } from "../../lib/muscle-intelligence";
+import {
+  calculateMuscleRecovery,
+  getRecoveryStatusLabel,
+  getRecoveryTimeLabel,
+  type MuscleRecoveryStatus,
+} from "../../lib/muscle-recovery";
 
 function formatLastTrained(value: string | null) {
   if (!value) return "Not trained in this period";
@@ -45,6 +51,7 @@ export default function MuscleDevelopmentScreen() {
     useState<MuscleProgress[]>([]);
   const [muscleIntelligence, setMuscleIntelligence] =
     useState<MuscleIntelligence[]>([]);
+  const [recovery, setRecovery] = useState<MuscleRecoveryStatus[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,6 +63,7 @@ export default function MuscleDevelopmentScreen() {
         if (!session?.user.id) {
           setMuscleProgress(calculateMuscleProgress([]));
           setMuscleIntelligence(calculateMuscleIntelligence([]));
+          setRecovery(calculateMuscleRecovery([]));
           setLoading(false);
           return;
         }
@@ -90,6 +98,7 @@ export default function MuscleDevelopmentScreen() {
 
           setMuscleProgress(calculateMuscleProgress(logs));
           setMuscleIntelligence(calculateMuscleIntelligence(sessions));
+          setRecovery(calculateMuscleRecovery(sessions));
         }
 
         setLoading(false);
@@ -221,6 +230,30 @@ export default function MuscleDevelopmentScreen() {
       fontSize: 12,
       marginTop: 20,
     },
+    recoveryCard: {
+      backgroundColor: colors.card,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 14,
+      gap: 6,
+    },
+    recoveryTop: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 10,
+    },
+    recoveryStatus: {
+      color: colors.primary,
+      fontSize: 12,
+      fontWeight: "800",
+    },
+    recoveryDetail: {
+      color: colors.muted,
+      fontSize: 11,
+      lineHeight: 17,
+    },
     empty: {
       color: colors.muted,
       fontSize: 12,
@@ -261,6 +294,34 @@ export default function MuscleDevelopmentScreen() {
         <Text style={styles.error}>{error}</Text>
       ) : (
         <>
+          <Text style={styles.sectionTitle}>Muscle recovery</Text>
+          <Text style={styles.sectionDescription}>
+            A rough estimate based on your recent completed workouts. It is not
+            a measurement of your body or a substitute for how you feel.
+          </Text>
+          <View style={styles.grid}>
+            {recovery.map((item) => (
+              <View key={item.muscle} style={styles.recoveryCard}>
+                <View style={styles.recoveryTop}>
+                  <Text style={styles.muscleName}>{item.muscle}</Text>
+                  <Text style={styles.recoveryStatus}>
+                    {getRecoveryStatusLabel(item.status)}
+                  </Text>
+                </View>
+                <Text style={styles.recoveryDetail}>
+                  {item.lastTrainedAt
+                    ? `Last trained ${new Date(item.lastTrainedAt).toLocaleDateString("en-US", { day: "numeric", month: "short" })}`
+                    : "No mapped training in recent history"}
+                </Text>
+                {item.status !== "lower_fatigue" ? (
+                  <Text style={styles.recoveryDetail}>
+                    {getRecoveryTimeLabel(item.estimatedHoursToLowerFatigue)}
+                  </Text>
+                ) : null}
+              </View>
+            ))}
+          </View>
+
           <Text style={styles.sectionTitle}>Muscle ranks</Text>
           <Text style={styles.sectionDescription}>
             Each muscle earns progression XP through your completed workouts.
