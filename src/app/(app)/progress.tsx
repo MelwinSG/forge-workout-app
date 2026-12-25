@@ -22,6 +22,8 @@ type WorkoutSession = {
   id: string;
   started_at: string;
   completed_at: string | null;
+  plan_days: { name: string } | null;
+  custom_workouts: { name: string } | null;
   set_logs: {
     exercise_id: string;
     weight_kg: number | null;
@@ -477,6 +479,8 @@ export default function ProgressScreen() {
               id,
               started_at,
               completed_at,
+              plan_days(name),
+              custom_workouts(name),
               set_logs (
                 exercise_id,
                 weight_kg,
@@ -588,6 +592,19 @@ export default function ProgressScreen() {
   const selectedWorkoutCount = selectedDate
     ? workoutCounts[selectedDate] ?? 0
     : 0;
+
+  const selectedWorkouts = selectedDate
+    ? workouts
+        .filter(
+          (workout) =>
+            getLocalDateKey(workout.started_at) === selectedDate
+        )
+        .sort(
+          (a, b) =>
+            new Date(a.started_at).getTime() -
+            new Date(b.started_at).getTime()
+        )
+    : [];
 
   const progressTrends = useMemo(
     () => calculateProgressTrends(workouts, trendRange),
@@ -1793,16 +1810,16 @@ insightDescription: {
           <View
             style={{
               marginTop: 16,
-              padding: 12,
+              padding: 14,
               backgroundColor: colors.surface,
-              borderRadius: 12,
+              borderRadius: 14,
             }}
           >
             <Text style={styles.cardDescription}>
               {selectedDate
                 ? new Date(
                     `${selectedDate}T12:00:00`
-                  ).toLocaleDateString("en-US", {
+                  ).toLocaleDateString("en-IN", {
                     weekday: "long",
                     month: "long",
                     day: "numeric",
@@ -1810,19 +1827,131 @@ insightDescription: {
                 : "Select a date to view workout activity"}
             </Text>
 
-            {selectedDate && (
+            {selectedDate && selectedWorkouts.length === 0 && (
+              <View style={{ alignItems: "center", paddingVertical: 18 }}>
+                <Ionicons
+                  name="bed-outline"
+                  size={27}
+                  color={colors.muted}
+                />
+                <Text
+                  style={{
+                    color: colors.text,
+                    fontSize: 14,
+                    fontWeight: "700",
+                    marginTop: 9,
+                  }}
+                >
+                  No workouts on this day
+                </Text>
+                <Text style={styles.cardDescription}>
+                  A rest day is part of a balanced training routine.
+                </Text>
+              </View>
+            )}
+
+            {selectedWorkouts.map((workout, index) => {
+              const workoutName =
+                workout.custom_workouts?.name ??
+                workout.plan_days?.name ??
+                "Workout";
+
+              const completedSets = (workout.set_logs ?? []).filter(
+                (set) => set.completed
+              ).length;
+
+              const duration = getDurationSeconds(
+                workout.started_at,
+                workout.completed_at
+              );
+
+              return (
+                <View
+                  key={workout.id}
+                  style={{
+                    marginTop: 13,
+                    paddingTop: 13,
+                    borderTopWidth: 1,
+                    borderTopColor: colors.border,
+                  }}
+                >
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={{
+                          color: colors.text,
+                          fontSize: 14,
+                          fontWeight: "800",
+                        }}
+                      >
+                        {workoutName}
+                      </Text>
+
+                      <Text style={styles.cardDescription}>
+                        {new Date(workout.started_at).toLocaleTimeString(
+                          "en-IN",
+                          {
+                            hour: "numeric",
+                            minute: "2-digit",
+                          }
+                        )}
+                      </Text>
+                    </View>
+
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={21}
+                      color={colors.primary}
+                    />
+                  </View>
+
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      gap: 18,
+                      marginTop: 12,
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center" }}>
+                      <Ionicons
+                        name="checkmark-done-outline"
+                        size={14}
+                        color={colors.muted}
+                      />
+                      <Text style={[styles.cardDescription, { marginTop: 0, marginLeft: 5 }]}>
+                        {completedSets} sets
+                      </Text>
+                    </View>
+
+                    <View style={{ flexDirection: "row", alignItems: "center" }}>
+                      <Ionicons
+                        name="time-outline"
+                        size={14}
+                        color={colors.muted}
+                      />
+                      <Text style={[styles.cardDescription, { marginTop: 0, marginLeft: 5 }]}>
+                        {formatHours(duration)}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              );
+            })}
+
+            {selectedDate && selectedWorkouts.length > 0 && (
               <Text
-                style={{
-                  color: colors.text,
-                  fontSize: 15,
-                  fontWeight: "700",
-                  marginTop: 5,
-                }}
+                style={[
+                  styles.cardDescription,
+                  { marginTop: 13, fontWeight: "700" },
+                ]}
               >
                 {selectedWorkoutCount}{" "}
-                {selectedWorkoutCount === 1
-                  ? "workout completed"
-                  : "workouts completed"}
+                {selectedWorkoutCount === 1 ? "workout" : "workouts"} completed
               </Text>
             )}
           </View>
