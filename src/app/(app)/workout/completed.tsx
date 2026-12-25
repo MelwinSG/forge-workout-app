@@ -66,6 +66,10 @@ export default function WorkoutCompletedScreen() {
     totalSets?: string;
     exerciseCount?: string;
     durationSeconds?: string;
+    playerXpAwarded?: string;
+    playerTotalXp?: string;
+    playerLevel?: string;
+    previousPlayerLevel?: string;
   }>();
 
   const [muscleProgress, setMuscleProgress] = useState<
@@ -147,6 +151,21 @@ export default function WorkoutCompletedScreen() {
   const durationSeconds = getNumber(params.durationSeconds);
 
   const duration = formatDuration(durationSeconds);
+  const playerXpAwarded = getNumber(params.playerXpAwarded);
+  const playerTotalXp = getNumber(params.playerTotalXp);
+  const playerLevel = Math.max(1, getNumber(params.playerLevel) || 1);
+  const previousPlayerLevel = Math.max(
+    1,
+    getNumber(params.previousPlayerLevel) || 1,
+  );
+  const levelBaseXp = 25 * (playerLevel - 1) * (playerLevel + 2);
+  const nextLevelXp = 100 + (playerLevel - 1) * 50;
+  const xpIntoLevel = Math.max(0, playerTotalXp - levelBaseXp);
+  const levelProgress = Math.min(
+    100,
+    Math.round((xpIntoLevel / nextLevelXp) * 100),
+  );
+  const didLevelUp = playerLevel > previousPlayerLevel;
 
   // Group sets by exercise position.
   const groupedExercises = useMemo(() => {
@@ -283,6 +302,47 @@ export default function WorkoutCompletedScreen() {
                 />
               </View>
             </View>
+          </View>
+
+          {/* PLAYER XP & LEVEL */}
+          <View style={styles.playerXpCard}>
+            <View style={styles.playerXpTop}>
+              <View>
+                <Text style={styles.playerXpEyebrow}>PLAYER PROGRESSION</Text>
+                <Text style={styles.playerXpTitle}>
+                  Level {playerLevel}
+                </Text>
+                <Text style={styles.playerXpSubtitle}>
+                  {didLevelUp
+                    ? `LEVEL UP! You reached Level ${playerLevel}.`
+                    : "Every completed set moves you forward."}
+                </Text>
+              </View>
+              <View style={styles.playerXpIcon}>
+                <Ionicons name="flash" size={25} color={colors.primary} />
+              </View>
+            </View>
+
+            <View style={styles.playerXpRewardRow}>
+              <Text style={styles.playerXpReward}>
+                +{playerXpAwarded} XP
+              </Text>
+              <Text style={styles.playerXpTotal}>
+                {playerTotalXp.toLocaleString()} TOTAL XP
+              </Text>
+            </View>
+
+            <View style={styles.playerXpTrack}>
+              <View
+                style={[
+                  styles.playerXpFill,
+                  { width: `${levelProgress}%` },
+                ]}
+              />
+            </View>
+            <Text style={styles.playerXpProgress}>
+              {xpIntoLevel} / {nextLevelXp} XP to Level {playerLevel + 1}
+            </Text>
           </View>
 
           {/* EXERCISE BREAKDOWN */}
@@ -537,6 +597,79 @@ const makeStyles = (colors: Colors) =>
       marginBottom: 28,
       textAlign: "center",
       lineHeight: 21,
+    },
+    playerXpCard: {
+      width: "100%",
+      backgroundColor: colors.card,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 20,
+      marginBottom: 18,
+    },
+    playerXpTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    playerXpEyebrow: {
+      color: colors.primary,
+      fontSize: 10,
+      fontWeight: "900",
+      letterSpacing: 1.2,
+    },
+    playerXpTitle: {
+      color: colors.text,
+      fontSize: 25,
+      fontWeight: "900",
+      marginTop: 5,
+    },
+    playerXpSubtitle: {
+      color: colors.muted,
+      fontSize: 11,
+      marginTop: 4,
+    },
+    playerXpIcon: {
+      width: 46,
+      height: 46,
+      borderRadius: 15,
+      backgroundColor: colors.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    playerXpRewardRow: {
+      flexDirection: "row",
+      alignItems: "baseline",
+      justifyContent: "space-between",
+      marginTop: 20,
+      marginBottom: 10,
+    },
+    playerXpReward: {
+      color: colors.primary,
+      fontSize: 25,
+      fontWeight: "900",
+    },
+    playerXpTotal: {
+      color: colors.muted,
+      fontSize: 9,
+      fontWeight: "800",
+      letterSpacing: 0.7,
+    },
+    playerXpTrack: {
+      height: 7,
+      borderRadius: 8,
+      backgroundColor: colors.surfaceAlt,
+      overflow: "hidden",
+    },
+    playerXpFill: {
+      height: "100%",
+      borderRadius: 8,
+      backgroundColor: colors.primary,
+    },
+    playerXpProgress: {
+      color: colors.muted,
+      fontSize: 10,
+      marginTop: 9,
     },
     workoutCard: {
       width: "100%",
