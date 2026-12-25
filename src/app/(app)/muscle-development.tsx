@@ -29,6 +29,10 @@ import {
   type MuscleRecommendation,
 } from "../../lib/muscle-recommendations";
 import {
+  calculateMusclePerformance,
+  type MusclePerformanceSession,
+} from "../../lib/muscle-performance";
+import {
   calculateMuscleRecovery,
   getRecoveryStatusLabel,
   getRecoveryTimeLabel,
@@ -56,6 +60,7 @@ export default function MuscleDevelopmentScreen() {
   const [muscleIntelligence, setMuscleIntelligence] =
     useState<MuscleIntelligence[]>([]);
   const [recovery, setRecovery] = useState<MuscleRecoveryStatus[]>([]);
+  const [performanceSessions, setPerformanceSessions] = useState<MusclePerformanceSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,6 +73,7 @@ export default function MuscleDevelopmentScreen() {
           setMuscleProgress(calculateMuscleProgress([]));
           setMuscleIntelligence(calculateMuscleIntelligence([]));
           setRecovery(calculateMuscleRecovery([]));
+          setPerformanceSessions([]);
           setLoading(false);
           return;
         }
@@ -81,8 +87,12 @@ export default function MuscleDevelopmentScreen() {
             id,
             started_at,
             set_logs(
+              exercise_id,
+              weight_kg,
+              reps,
               completed,
               exercises(
+                name,
                 primary_muscle,
                 secondary_muscles
               )
@@ -103,6 +113,7 @@ export default function MuscleDevelopmentScreen() {
           setMuscleProgress(calculateMuscleProgress(logs));
           setMuscleIntelligence(calculateMuscleIntelligence(sessions));
           setRecovery(calculateMuscleRecovery(sessions));
+          setPerformanceSessions(sessions as unknown as MusclePerformanceSession[]);
         }
 
         setLoading(false);
@@ -119,6 +130,11 @@ export default function MuscleDevelopmentScreen() {
   const recommendations = useMemo(
     () => calculateMuscleRecommendations(muscleIntelligence, recovery),
     [muscleIntelligence, recovery],
+  );
+
+  const musclePerformance = useMemo(
+    () => calculateMusclePerformance(performanceSessions),
+    [performanceSessions],
   );
 
   const styles = StyleSheet.create({
@@ -287,6 +303,24 @@ export default function MuscleDevelopmentScreen() {
       fontWeight: "700",
       lineHeight: 17,
     },
+    performanceCard: {
+      backgroundColor: colors.card,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 14,
+      gap: 8,
+    },
+    performanceMetric: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: "800",
+    },
+    performanceDetail: {
+      color: colors.muted,
+      fontSize: 11,
+      lineHeight: 17,
+    },
     empty: {
       color: colors.muted,
       fontSize: 12,
@@ -340,6 +374,38 @@ export default function MuscleDevelopmentScreen() {
                 <Text style={styles.recommendationAction}>{item.action}</Text>
               </View>
             ))}
+          </View>
+
+          <Text style={styles.sectionTitle}>Muscle performance</Text>
+          <Text style={styles.sectionDescription}>
+            Your logged training over the latest 28 days compared with the previous 28 days.
+            Set totals are estimates from exercise muscle mapping.
+          </Text>
+          <View style={styles.grid}>
+            {musclePerformance.filter((item) => item.currentEffectiveSets > 0 || item.previousEffectiveSets > 0).map((item) => (
+              <View key={item.muscle} style={styles.performanceCard}>
+                <View style={styles.muscleTop}>
+                  <Text style={styles.muscleName}>{item.muscle}</Text>
+                  <Text style={styles.recoveryStatus}>
+                    {item.changePercent === null ? "Building history" : item.changePercent > 0 ? `↑ ${item.changePercent}%` : item.changePercent < 0 ? `↓ ${Math.abs(item.changePercent)}%` : "Steady"}
+                  </Text>
+                </View>
+                <Text style={styles.performanceMetric}>
+                  {item.currentEffectiveSets.toFixed(1)} estimated sets · {item.sessions} sessions
+                </Text>
+                <Text style={styles.performanceDetail}>
+                  Previous 28 days: {item.previousEffectiveSets.toFixed(1)} estimated sets
+                </Text>
+                {item.latestExercises.map((exercise) => (
+                  <Text key={exercise.exerciseId} style={styles.performanceDetail}>
+                    {exercise.exerciseName}: {exercise.latestWeight} kg × {exercise.latestReps} reps{exercise.previousWeight !== null ? ` · ${exercise.improved ? "Improved" : "Compared with previous"}` : " · First recorded performance"}
+                  </Text>
+                ))}
+              </View>
+            ))}
+            {musclePerformance.every((item) => item.currentEffectiveSets === 0 && item.previousEffectiveSets === 0) ? (
+              <Text style={styles.empty}>Record completed workouts with mapped exercises to build muscle performance history.</Text>
+            ) : null}
           </View>
 
           <Text style={styles.sectionTitle}>Muscle recovery</Text>
