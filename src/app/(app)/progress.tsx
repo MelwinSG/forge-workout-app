@@ -16,6 +16,7 @@ import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 import { calculatePersonalRecordSummary } from "../../lib/personal-records";
 import { calculateProgressiveOverload } from "../../lib/progressive-overload";
+import { calculateTrainingInsights } from "../../lib/training-insights";
 
 type WorkoutSession = {
   id: string;
@@ -604,7 +605,10 @@ export default function ProgressScreen() {
   ).length;
 
   const displayedOverloadResults = overloadResults.slice(0, 6);
-
+  const trainingInsights = useMemo(
+  () => calculateTrainingInsights(workouts),
+  [workouts]
+);
   const styles = StyleSheet.create({
     container: {
       flex: 1,
@@ -975,6 +979,44 @@ export default function ProgressScreen() {
       alignItems: "center",
       paddingVertical: 25,
     },
+    insightsCard: {
+  backgroundColor: colors.card,
+  borderRadius: 20,
+  borderWidth: 1,
+  borderColor: colors.border,
+  padding: 19,
+  marginTop: 18,
+},
+insightItem: {
+  flexDirection: "row",
+  alignItems: "flex-start",
+  paddingVertical: 15,
+  borderBottomWidth: 1,
+  borderBottomColor: colors.border,
+},
+insightIcon: {
+  width: 42,
+  height: 42,
+  borderRadius: 13,
+  backgroundColor: colors.surface,
+  justifyContent: "center",
+  alignItems: "center",
+},
+insightContent: {
+  flex: 1,
+  marginLeft: 13,
+},
+insightTitle: {
+  color: colors.text,
+  fontSize: 13,
+  fontWeight: "800",
+},
+insightDescription: {
+  color: colors.muted,
+  fontSize: 11,
+  lineHeight: 18,
+  marginTop: 5,
+},
   });
 
   return (
@@ -1436,6 +1478,66 @@ export default function ProgressScreen() {
         </View>
       )}
 
+            {/* TRAINING INSIGHTS */}
+      {!loading && !error && (
+        <View style={styles.insightsCard}>
+          <View style={styles.weeklyHeader}>
+            <Text style={styles.cardTitle}>
+              Training insights
+            </Text>
+
+            <Ionicons
+              name="bulb-outline"
+              size={22}
+              color={colors.primary}
+            />
+          </View>
+
+          <Text style={styles.cardDescription}>
+            Observations based on your completed workout history.
+          </Text>
+
+          {trainingInsights.map((insight, index) => {
+            const sentimentColor =
+              insight.sentiment === "positive"
+                ? colors.primary
+                : insight.sentiment === "attention"
+                  ? colors.secondary
+                  : colors.muted;
+
+            return (
+              <View
+                key={insight.id}
+                style={[
+                  styles.insightItem,
+                  index === trainingInsights.length - 1 && {
+                    borderBottomWidth: 0,
+                    paddingBottom: 0,
+                  },
+                ]}
+              >
+                <View style={styles.insightIcon}>
+                  <Ionicons
+                    name={insight.icon}
+                    size={21}
+                    color={sentimentColor}
+                  />
+                </View>
+
+                <View style={styles.insightContent}>
+                  <Text style={styles.insightTitle}>
+                    {insight.title}
+                  </Text>
+
+                  <Text style={styles.insightDescription}>
+                    {insight.description}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
       {/* WEEKLY ACTIVITY */}
       {!loading && !error && (
         <View style={styles.weeklyCard}>
