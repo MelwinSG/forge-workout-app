@@ -2,6 +2,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
+import { useAuth } from "../../../lib/auth";
 import {
   ActivityIndicator,
   ScrollView,
@@ -15,7 +16,9 @@ import { Colors, useTheme, useThemedStyles } from "../../../constants/theme";
 import { supabase } from "../../../lib/supabase";
 import {
   calculateMuscleProgress,
+  calculateMuscleRankUps,
   type MuscleSetLog,
+  type MuscleRankUp,
 } from "../../../lib/muscle-progression";
 import { label } from "../../../constants/muscles";
 import { getLevelProgress } from "../../../lib/player-progression";
@@ -28,9 +31,19 @@ type WorkoutSet = {
   weight_kg: number;
   completed: boolean;
   exercises: {
-    name: string;
-    equipment: string;
-  } | null;
+  name: string;
+  equipment: string;
+  primary_muscle: MuscleSetLog["exercises"] extends infer E
+    ? E extends { primary_muscle: infer M }
+      ? M
+      : never
+    : never;
+  secondary_muscles: MuscleSetLog["exercises"] extends infer E
+    ? E extends { secondary_muscles: infer M }
+      ? M
+      : never
+    : never;
+} | null;
 };
 
 function getNumber(value?: string) {
@@ -58,6 +71,10 @@ function formatDuration(totalSeconds: number) {
 
 export default function WorkoutCompletedScreen() {
   const { colors } = useTheme();
+  const { session } = useAuth();
+
+const [muscleRankUps, setMuscleRankUps] = useState<MuscleRankUp[]>([]);
+const [rankUpError, setRankUpError] = useState<string | null>(null);
   const styles = useThemedStyles(makeStyles);
 
   const params = useLocalSearchParams<{
@@ -132,6 +149,40 @@ export default function WorkoutCompletedScreen() {
             logs as unknown as MuscleSetLog[],
           ),
         );
+        // Load all previous completed workout logs.
+if (session?.user.id) {
+  const { data: previousWorkouts, error: previousError } =
+    await supabase
+      .from("workout_sessions")
+      .select(`
+        id,
+        set_logs(
+          completed,
+          exercises(
+            primary_muscle,
+            secondary_muscles
+          )
+        )
+      `)
+      .eq("user_id", session.user.id)
+      .eq("status", "completed")
+      .neq("id", params.sessionId);
+
+  if (previousError) {
+    setRankUpError(previousError.message);
+  } else {
+    const previousLogs = (previousWorkouts ?? []).flatMap(
+      (workout) => workout.set_logs ?? [],
+    ) as unknown as MuscleSetLog[];
+
+    const rankUps = calculateMuscleRankUps(
+      previousLogs,
+      logs as unknown as MuscleSetLog[],
+    );
+
+    setMuscleRankUps(rankUps);
+  }
+}
       }
 
       setDetailsLoading(false);
@@ -143,7 +194,7 @@ export default function WorkoutCompletedScreen() {
     return () => {
       isActive = false;
     };
-  }, [params.sessionId]);
+  }, [params.sessionId, session?.user.id]);
 
   const workoutName = params.workoutName ?? "Workout";
   const completedSets = getNumber(params.completedSets);
@@ -512,6 +563,53 @@ export default function WorkoutCompletedScreen() {
               </>
             )}
           </View>
+          {rankUpError && (
+  <Text style={styles.xpError}>
+    Muscle rank information couldn&apos;t be loaded.
+  </Text>
+)}
+          {/* MUSCLE RANK UP */}
+{!xpLoading && muscleRankUps.length > 0 && (
+  <View style={styles.rankUpCard}>
+    <View style={styles.rankUpHeader}>
+      <Ionicons
+        name="trophy"
+        size={27}
+        color={colors.primary}
+      />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.rankUpTitle}>
+          MUSCLE RANK UP!
+        </Text>
+        <Text style={styles.rankUpSubtitle}>
+          Your training has pushed these muscles to a new rank.
+        </Text>
+      </View>
+    </View>
+
+    {muscleRankUps.map((item) => (
+      <View key={item.muscle} style={styles.rankUpRow}>
+        <Text style={styles.rankUpMuscle}>
+          {label(item.muscle)}
+        </Text>
+
+        <View style={styles.rankUpRanks}>
+          <Text style={styles.oldRank}>
+            {item.previousRank}
+          </Text>
+          <Ionicons
+            name="arrow-forward"
+            size={17}
+            color={colors.primary}
+          />
+          <Text style={styles.newRank}>
+            {item.newRank}
+          </Text>
+        </View>
+      </View>
+    ))}
+  </View>
+)}
 
           {/* DASHBOARD BUTTON */}
           <Pressable
@@ -920,6 +1018,63 @@ const makeStyles = (colors: Colors) =>
       fontSize: 14,
       fontWeight: "bold",
     },
+
+    // MUSCLE RANK UP
+rankUpCard: {
+  width: "100%",
+  backgroundColor: colors.card,
+  borderRadius: 16,
+  borderWidth: 1,
+  borderColor: colors.primary,
+  padding: 20,
+  marginTop: 16,
+},
+rankUpHeader: {
+  flexDirection: "row",
+  alignItems: "center",
+  gap: 12,
+  marginBottom: 18,
+},
+rankUpTitle: {
+  color: colors.primary,
+  fontSize: 16,
+  fontWeight: "900",
+  letterSpacing: 1,
+},
+rankUpSubtitle: {
+  color: colors.muted,
+  fontSize: 11,
+  marginTop: 4,
+  lineHeight: 17,
+},
+rankUpRow: {
+  flexDirection: "row",
+  justifyContent: "space-between",
+  alignItems: "center",
+  paddingVertical: 13,
+  borderTopWidth: 1,
+  borderTopColor: colors.border,
+},
+rankUpMuscle: {
+  color: colors.text,
+  fontSize: 14,
+  fontWeight: "700",
+},
+rankUpRanks: {
+  flexDirection: "row",
+  alignItems: "center",
+  gap: 12,
+},
+oldRank: {
+  color: colors.muted,
+  fontSize: 16,
+  fontWeight: "800",
+},
+newRank: {
+  color: colors.primary,
+  fontSize: 21,
+  fontWeight: "900",
+},
 
     // NAVIGATION
     homeButton: {

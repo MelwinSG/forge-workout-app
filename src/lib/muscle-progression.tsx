@@ -43,6 +43,13 @@ export type MuscleSetLog = {
   } | null;
 };
 
+export type MuscleRankUp = {
+  muscle: MuscleGroup;
+  previousRank: string;
+  newRank: string;
+  xp: number;
+};
+
 export function calculateMuscleProgress(
   logs: MuscleSetLog[],
 ): MuscleProgress[] {
@@ -103,7 +110,56 @@ export function calculateMuscleProgress(
       rank: currentRank.name,
       nextRank: nextRank?.name ?? null,
       progress,
-      xpToNextRank: nextRank ? nextRank.minXP - xp : 0,
+      xpToNextRank: nextRank
+        ? nextRank.minXP - xp
+        : 0,
     };
   });
+}
+
+/**
+ * Compares muscle ranks before and after a workout.
+ * Returns only muscles that reached a higher rank.
+ */
+export function calculateMuscleRankUps(
+  previousLogs: MuscleSetLog[],
+  currentLogs: MuscleSetLog[],
+): MuscleRankUp[] {
+  const previousProgress =
+    calculateMuscleProgress(previousLogs);
+
+  const currentProgress =
+    calculateMuscleProgress([
+      ...previousLogs,
+      ...currentLogs,
+    ]);
+
+  const rankUps: MuscleRankUp[] = [];
+
+  for (const current of currentProgress) {
+    const previous = previousProgress.find(
+      (item) => item.muscle === current.muscle,
+    );
+
+    if (!previous) continue;
+
+    const previousRankIndex = MUSCLE_RANKS.findIndex(
+      (rank) => rank.name === previous.rank,
+    );
+
+    const currentRankIndex = MUSCLE_RANKS.findIndex(
+      (rank) => rank.name === current.rank,
+    );
+
+    if (currentRankIndex > previousRankIndex) {
+      rankUps.push({
+        muscle: current.muscle,
+        previousRank: previous.rank,
+        newRank: current.rank,
+        xp: current.xp,
+      });
+    }
+  }
+
+  return rankUps;
 }
